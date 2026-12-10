@@ -61,6 +61,18 @@ def set_override(ma_khoa, xe, giao_vien, tong_lit, ghi_chu=""):
     _save(data)
 
 
+def rename_khoa(old_ma_khoa, new_ma_khoa):
+    data = load()
+    moved = {}
+    for k, ov in data["overrides"].items():
+        if ov.get("ma_khoa") == old_ma_khoa:
+            ov = {**ov, "ma_khoa": new_ma_khoa}
+            k = _key(new_ma_khoa, ov["xe"], ov["giao_vien"])
+        moved[k] = ov
+    data["overrides"] = moved
+    _save(data)
+
+
 def clear_override(ma_khoa, xe, giao_vien):
     data = load()
     data["overrides"].pop(_key(ma_khoa, xe, giao_vien), None)

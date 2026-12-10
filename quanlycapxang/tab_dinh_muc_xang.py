@@ -29,12 +29,14 @@ from PySide6.QtWidgets import (
     QComboBox,
     QCompleter,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -140,7 +142,13 @@ class DinhMucXangTab(QWidget):
         )
 
     def _build_ui(self):
-        outer = QVBoxLayout(self)
+        # Bọc trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ: tab này
+        # xếp chồng khá nhiều khối (file định mức, tra cứu, bảng kết quả,
+        # khối chi tiết) phía trên/dưới bảng chính, dễ bị bóp chỉ còn 1-2
+        # dòng nếu màn hình không đủ cao - còn đủ chỗ thì vẫn hiện như cũ
+        # (table vẫn nhận stretch=1 như thiết kế gốc).
+        content = QWidget()
+        outer = QVBoxLayout(content)
 
         file_box = QGroupBox("File định mức nhiên liệu")
         file_layout = QHBoxLayout(file_box)
@@ -233,6 +241,14 @@ class DinhMucXangTab(QWidget):
         self.tbl_chi_tiet.setMaximumHeight(220)
         detail_layout.addWidget(self.tbl_chi_tiet)
         outer.addWidget(detail_box)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(scroll)
 
     def _load_filters(self):
         teachers = self.model.all_teachers()
@@ -406,9 +422,12 @@ class DinhMucXangTab(QWidget):
             if c.get("override"):
                 can_cu = f"{_dong_contrib(c)} cho khóa {r['ma_khoa']} - xe {r['xe']}."
             else:
-                theo = "xe này + đúng giáo viên này" if c["matched_by"] == "xe+gv" else "chỉ riêng xe này (chưa có định mức ghi riêng cho giáo viên này)"
+                theo = {
+                    "khoa": "nhập riêng cho khóa này ở tab KHÓA HỌC",
+                    "xe+gv": "tra theo xe này + đúng giáo viên này trong file định mức",
+                }.get(c["matched_by"], "tra theo chỉ riêng xe này trong file định mức (chưa có định mức ghi riêng cho giáo viên này)")
                 can_cu = (
-                    f"Định mức <b>{_fmt_so(c['dinh_muc'])} lít/học viên</b> (tra theo {theo} trong file định mức) "
+                    f"Định mức <b>{_fmt_so(c['dinh_muc'])} lít/học viên</b> ({theo}) "
                     f"× <b>{c['so_hoc_vien']} học viên</b> tính xăng (không tính học viên \"Bảo lưu\") "
                     f"= tổng định mức <b>{_fmt_so(r['tong'])} lít</b> cho khóa {r['ma_khoa']} - xe {r['xe']}."
                 )

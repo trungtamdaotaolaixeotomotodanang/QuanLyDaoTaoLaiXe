@@ -12,6 +12,7 @@ import attach_files
 import cap_xang_store
 import dinh_muc_override_store
 import fuel_norm
+import khoa_hoc_store
 
 
 def _parse_date(text):
@@ -88,6 +89,24 @@ class CapXangModel:
         self.generated_at = raw.get("generated_at", "")
         self.courses = raw.get("courses", [])
         self.all_teacher_names = set(raw.get("teachers", []))
+        # Khóa thêm tay (tab KHÓA HỌC) trùng mã với khóa chính thức thì BỎ -
+        # app quản lý giáo viên đã có khóa đó, số học viên/phân công chính
+        # thức đáng tin hơn (tab KHÓA HỌC báo để người dùng biết mà xóa).
+        official = {c["ma_khoa"] for c in self.courses}
+        official_by_lop = {c.get("lop", "").replace(" ", "").upper(): c["ma_khoa"] for c in self.courses}
+        self.khoa_them_tay_bi_trung = []
+        # Khóa thêm tạm (mã khóa chưa biết, vd dùng mã lớp) mà app quản lý
+        # giáo viên đã xuất ra với mã thật -> 2 khóa cùng lớp, phải đổi mã
+        # khóa thêm tay về mã thật (tab KHÓA HỌC tự chuyển phiếu theo).
+        self.khoa_them_tay_trung_lop = []
+        for c in khoa_hoc_store.load()["courses"]:
+            if c["ma_khoa"] in official:
+                self.khoa_them_tay_bi_trung.append(c["ma_khoa"])
+                continue
+            self.courses.append({**c, "them_tay": True})
+            ma_that = official_by_lop.get(c.get("lop", "").replace(" ", "").upper())
+            if ma_that:
+                self.khoa_them_tay_trung_lop.append((c["ma_khoa"], ma_that, c.get("lop", "")))
 
         dinh_muc_cache = fuel_norm.load_cache()
         self.dinh_muc_source_file = dinh_muc_cache.get("source_file", "")
@@ -366,6 +385,13 @@ class CapXangModel:
             return val, "xe"
         return None, None
 
+    def dinh_muc_of_group(self, group):
+        """Định mức nhập thẳng trên khóa (tab KHÓA HỌC) thắng file Excel định
+        mức - người dùng nhập riêng cho khóa đó nên sát thực tế hơn."""
+        if group.get("dinh_muc") is not None:
+            return float(group["dinh_muc"]), "khoa"
+        return self.lookup_dinh_muc(group.get("xe", ""), group.get("giao_vien", ""))
+
     def _da_cap_by_khoa_xe(self):
         """Tổng số lít đã cấp (xem cap_xang_store) theo từng cặp (mã khóa, xe)
         - khớp CHÍNH XÁC chuỗi, giống cách tab CẤP XĂNG gộp phiếu theo khóa/xe
@@ -411,7 +437,7 @@ class CapXangModel:
             for g in c.get("groups", []):
                 xe = g.get("xe", "")
                 giao_vien = g.get("giao_vien", "")
-                dinh_muc, matched_by = self.lookup_dinh_muc(xe, giao_vien)
+                dinh_muc, matched_by = self.dinh_muc_of_group(g)
                 by_xe.setdefault(xe, []).append({
                     "giao_vien": giao_vien, "ca": g.get("ca", ""),
                     "so_hoc_vien": g.get("so_hoc_vien", 0),
@@ -524,7 +550,7 @@ class CapXangModel:
                     continue
                 xe = g.get("xe", "")
                 info = breakdown[(c["ma_khoa"], xe)]
-                dinh_muc, matched_by = self.lookup_dinh_muc(xe, giao_vien)
+                dinh_muc, matched_by = self.dinh_muc_of_group(g)
                 rows.append({
                     "giao_vien": giao_vien,
                     "ma_khoa": c["ma_khoa"],

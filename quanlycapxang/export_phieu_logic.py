@@ -1,17 +1,14 @@
 """Từ sổ cấp xăng đã gõ tay (đã xác thực qua validate1_logic.validate_rows,
-xem export_phieu_panel.py) -> JSON đúng schema quanlycapxang/cap_xang_store.py
+xem export_phieu_panel.py) -> record đúng schema quanlycapxang/cap_xang_store.py
 ("phiếu cấp xăng": giao_vien, ma_khoa, lop, xe, ngay_cap, so_phieu, mat_hang,
-so_luong, so_luong_text, so_phieu_count, ghi_chu, phan_loai_so) để quanlycapxang
-NHẬP vào (nút "⬇ Nhập phiếu từ JSON...").
+so_luong, so_luong_text, so_phieu_count, ghi_chu, phan_loai_so) để
+export_phieu_panel ghi thẳng vào cap_xang_store (xem _on_import_to_system).
 
 Chỉ xuất những dòng KHÔNG có lỗi mức "loi" ở validate1_logic (cảnh báo vẫn
 xuất, vì cảnh báo không có nghĩa là sai - vd ngày cấp lệch vài hôm so với
 thời gian khóa). Tên giáo viên/biển số lấy từ phân công KHỚP trong
 docs/cap_xang_data.json (không dùng nguyên văn gõ tay) để nhất quán với dữ
 liệu đang có, tránh lệch khoảng trắng/viết hoa."""
-import json
-from datetime import datetime
-
 import attach_files
 import validate1_logic
 
@@ -137,14 +134,3 @@ def build_records(headers, rows, row_numbers, model, columns, extra_columns, iss
         })
 
     return records, skipped
-
-
-def write_json(records, path, source_file, source_sheet):
-    data = {
-        "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "source_file": source_file,
-        "source_sheet": source_sheet,
-        "records": records,
-    }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)

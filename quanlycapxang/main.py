@@ -13,15 +13,27 @@ from PySide6.QtWidgets import (
 
 import git_sync
 from cap_xang_model import CapXangModel
+from dien_du_lieu_panel import DienDuLieuPanel
+from export_phieu_panel import ExportPhieuPanel
 from runtime_paths import app_dir
 from style import apply_style
 from tab_cap_xang import CapXangTab
 from tab_dinh_muc_xang import DinhMucXangTab
+from tab_khoa_hoc import KhoaHocTab
 from tab_tong_hop_cap_xang import TongHopCapXangTab
+from validate_panel import ValidateSheetPanel
 
 APP_DIR = app_dir()
 REPO_ROOT = APP_DIR.parent
 CAP_XANG_DATA_JSON = REPO_ROOT / "docs" / "cap_xang_data.json"
+
+# Sổ cấp xăng nhân viên gõ tay (mới nhất) nằm ở import/ (xem .gitignore) -
+# KHÔNG phải data/ (đó là file tham chiếu/định mức ít đổi, xem BKeHDMST.xlsx
+# bên dưới) - dùng cho 3 tab gộp từ app XacThucCapXang cũ (xem _build_ui).
+IMPORT_DIR = APP_DIR / "import"
+LEDGER_FILE = IMPORT_DIR / "Re_ Cấp nhiên liệu cho xe tập lái Phương thực hiện và tổng hợp (1).xlsx"
+DATA_DIR = APP_DIR / "data"
+BKEHDMST_FILE = DATA_DIR / "BKeHDMST.xlsx"
 
 # Không còn nút bấm tay - cứ 10 phút tự kiểm tra GitHub có gì mới 1 lần (xem
 # MainWindow._queue_sync), cộng với lúc mở app (QTimer.singleShot(0, ...)).
@@ -60,17 +72,34 @@ class MainWindow(QMainWindow):
     def __init__(self, model):
         super().__init__()
         self.setWindowTitle("Quản lý cấp xăng")
-        self.resize(1200, 800)
+        # Máy văn phòng của khách màn hình nhỏ/cũ (vd 1024x768) - cửa sổ xin
+        # kích thước cố định lớn hơn màn hình thật sẽ làm các khối phía trên
+        # (box chọn giáo viên/khóa, khối Định mức...) vẫn chiếm đủ chiều cao
+        # chúng cần, đẩy bảng (phần có stretch) chỉ còn hiện 1-2 dòng. Mở
+        # LUÔN Ở CHẾ ĐỘ PHÓNG TO (xem main()) để luôn chiếm trọn màn hình
+        # thật, bất kể độ phân giải máy khách; minimumSize chỉ còn là giới
+        # hạn dưới nếu người dùng tự kéo nhỏ cửa sổ lại.
+        self.setMinimumSize(1000, 600)
         self.model = model
 
         self.tab_dinh_muc_xang = DinhMucXangTab(model)
         self.tab_cap_xang = CapXangTab(model)
         self.tab_tong_hop_cap_xang = TongHopCapXangTab(model)
+        self.tab_khoa_hoc = KhoaHocTab(model)
+        # 3 tab gộp từ app XacThucCapXang cũ (nay chạy chung 1 process/1
+        # CapXangModel với 3 tab trên, không còn là app/exe riêng).
+        self.tab_xac_thuc = ValidateSheetPanel(model, IMPORT_DIR, LEDGER_FILE, "PETROLIMEX")
+        self.tab_dien_du_lieu = DienDuLieuPanel(model, DATA_DIR, BKEHDMST_FILE, "Sheet1")
+        self.tab_nhap_so_tay = ExportPhieuPanel(model, IMPORT_DIR, LEDGER_FILE, "NLDACAP")
 
         tabs = QTabWidget()
         tabs.addTab(self.tab_cap_xang, "CẤP XĂNG")
         tabs.addTab(self.tab_dinh_muc_xang, "ĐỊNH MỨC XĂNG")
         tabs.addTab(self.tab_tong_hop_cap_xang, "TỔNG HỢP CẤP XĂNG")
+        tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
+        tabs.addTab(self.tab_xac_thuc, "XÁC THỰC DỮ LIỆU")
+        tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
+        tabs.addTab(self.tab_nhap_so_tay, "NHẬP PHIẾU TỪ SỔ TAY")
 
         # Không còn nút "🔄 Lấy dữ liệu mới nhất"/"⬆ Đẩy..." - cả 2 việc giờ
         # TỰ chạy (xem _queue_sync/_queue_push) - chỉ giữ 1 dòng chữ báo nếu
@@ -96,10 +125,15 @@ class MainWindow(QMainWindow):
         self._dang_cho_sync = False
         self._dang_cho_push = False
 
-        # Thêm/sửa/xóa phiếu hoặc định mức ở tab CẤP XĂNG/TỔNG HỢP CẤP XĂNG
-        # -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/_queue_push).
+        # Thêm/sửa/xóa phiếu hoặc định mức ở tab CẤP XĂNG/TỔNG HỢP CẤP XĂNG/
+        # NHẬP PHIẾU TỪ SỔ TAY -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
+        # _queue_push).
         self.tab_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
+        self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
+        # Khóa thêm/sửa/xóa -> combobox khóa/xe ở CẤP XĂNG và bảng định mức
+        # phải thấy ngay (tab KHÓA HỌC đã model.reload() trước khi phát).
+        self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
 
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
@@ -108,6 +142,16 @@ class MainWindow(QMainWindow):
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
         self._sync_timer.timeout.connect(self._queue_sync)
         self._sync_timer.start()
+
+    def _on_nhap_so_tay_doi(self):
+        """Vừa nhập phiếu từ tab NHẬP PHIẾU TỪ SỔ TAY - 3 tab kia đọc thẳng
+        cap_xang_store từ đĩa mỗi lần render() nên không cần refresh() để
+        THẤY phiếu mới, nhưng vẫn phải gọi để các bảng ĐANG HIỆN TRÊN MÀN
+        HÌNH vẽ lại ngay (không đợi người dùng tự chuyển tab qua lại)."""
+        self.tab_dinh_muc_xang.refresh()
+        self.tab_cap_xang.refresh()
+        self.tab_tong_hop_cap_xang.refresh()
+        self._queue_push()
 
     # ---------------- hàng đợi git (sync kéo về / push đẩy lên) ----------------
     def _queue_sync(self):
@@ -142,6 +186,7 @@ class MainWindow(QMainWindow):
                 self.tab_dinh_muc_xang.refresh()
                 self.tab_cap_xang.refresh()
                 self.tab_tong_hop_cap_xang.refresh()
+                self.tab_khoa_hoc.refresh()
             # Lỗi lúc tự sync (vd mất mạng) - BỎ QUA ÂM THẦM, đúng kiểu
             # "best-effort": còn lượt định kỳ 10 phút sau tự thử lại.
         else:  # push
@@ -162,7 +207,7 @@ def main():
 
     model = CapXangModel(CAP_XANG_DATA_JSON)
     window = MainWindow(model)
-    window.show()
+    window.showMaximized()
     sys.exit(app.exec())
 
 

@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QCompleter,
     QDateEdit,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -49,6 +50,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStyle,
     QStyledItemDelegate,
     QTreeWidget,
@@ -232,7 +234,11 @@ class TongHopCapXangTab(QWidget):
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        outer = QVBoxLayout(self)
+        # Bọc trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ (xem
+        # tab_cap_xang.py cho lý do) - còn đủ chỗ thì vẫn hiện như cũ (tree
+        # vẫn nhận stretch=1 như thiết kế gốc).
+        content = QWidget()
+        outer = QVBoxLayout(content)
 
         box = QGroupBox("Tổng hợp cấp xăng toàn trung tâm")
         form = QVBoxLayout(box)
@@ -271,6 +277,9 @@ class TongHopCapXangTab(QWidget):
         row1.addWidget(btn_refresh)
         form.addLayout(row1)
 
+        # Tách riêng bộ lọc thời gian (row2) và hành động (row3) - dồn chung
+        # 1 hàng (checkbox + 2 nhãn + combo + 2 ô ngày + 4 nút) rất dễ tràn/
+        # bóp trên màn hình hẹp (~1024px).
         row2 = QHBoxLayout()
         self.chk_all_time = QCheckBox("Tất cả thời gian")
         self.chk_all_time.setChecked(True)
@@ -300,24 +309,27 @@ class TongHopCapXangTab(QWidget):
         self.date_to.setEnabled(False)
         self.date_to.dateChanged.connect(self._on_date_edited)
         row2.addWidget(self.date_to)
-
         row2.addStretch(1)
+        form.addLayout(row2)
+
+        row3 = QHBoxLayout()
         self.btn_export = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogSaveButton), "Xuất Excel...")
         self.btn_export.setToolTip("Xuất các phiếu đang hiện (theo bộ lọc) ra file Excel nhiều sheet.")
         self.btn_export.clicked.connect(self._on_export)
-        row2.addWidget(self.btn_export)
+        row3.addWidget(self.btn_export)
         self.btn_export_pdf = QPushButton("Xuất PDF tóm tắt...")
         self.btn_export_pdf.setToolTip("Xuất 1 bản tóm tắt (tổng theo giáo viên) ra PDF - gọn hơn để in báo cáo giấy.")
         self.btn_export_pdf.clicked.connect(self._on_export_pdf)
-        row2.addWidget(self.btn_export_pdf)
+        row3.addWidget(self.btn_export_pdf)
         self.btn_delete_selected = QPushButton("Xóa dòng đã chọn")
         self.btn_delete_selected.setEnabled(False)
         self.btn_delete_selected.clicked.connect(self._on_delete_selected)
-        row2.addWidget(self.btn_delete_selected)
+        row3.addWidget(self.btn_delete_selected)
         btn_help = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogHelpButton), "Hướng dẫn")
         btn_help.clicked.connect(self._show_help)
-        row2.addWidget(btn_help)
-        form.addLayout(row2)
+        row3.addWidget(btn_help)
+        row3.addStretch(1)
+        form.addLayout(row3)
 
         # Tóm tắt 1 dòng các bộ lọc ĐANG áp dụng - trước đây chỉ thấy được
         # lúc xuất Excel (_filter_description() ghi vào hộp thoại), chọn
@@ -375,6 +387,14 @@ class TongHopCapXangTab(QWidget):
         self.lbl_undo.hide()
         self.btn_undo.hide()
         outer.addLayout(undo_row)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(scroll)
 
     def showEvent(self, event):
         super().showEvent(event)

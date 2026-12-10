@@ -107,6 +107,7 @@ FILES_TO_PUSH = [
     "shared_data/phieu_cap_xang.json",
     "shared_data/dinh_muc_xang.json",
     "shared_data/dinh_muc_override.json",
+    "shared_data/khoa_hoc_them.json",
 ]
 
 

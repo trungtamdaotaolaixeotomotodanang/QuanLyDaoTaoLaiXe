@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStyle,
     QTableWidget,
@@ -102,7 +104,10 @@ class DienDuLieuPanel(QWidget):
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        outer = QVBoxLayout(self)
+        # Bọc trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ (xem
+        # tab_cap_xang.py cho lý do).
+        content = QWidget()
+        outer = QVBoxLayout(content)
 
         file_box = QGroupBox(f"Chọn file & sheet nguồn (mặc định: {self.default_file.name} / {self.default_sheet})")
         file_layout = QVBoxLayout(file_box)
@@ -176,6 +181,14 @@ class DienDuLieuPanel(QWidget):
             "xác định được - bấm vào ô đó để xem các khả năng khớp và chọn."
         )
         outer.addWidget(self.tbl_result, 1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(scroll)
 
     # ---------------- chọn file/sheet ----------------
     def _scan_folder(self):

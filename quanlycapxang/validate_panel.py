@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -22,6 +23,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStyle,
     QTableWidget,
@@ -92,7 +94,13 @@ class ValidateSheetPanel(QWidget):
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        outer = QVBoxLayout(self)
+        # Bọc trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ (xem
+        # tab_cap_xang.py cho lý do). ExportPhieuPanel kế thừa panel này rồi
+        # thêm widget qua self.layout() SAU super()._build_ui() - các widget
+        # đó nằm NGOÀI vùng cuộn (ở self.layout(), tức `root` bên dưới),
+        # CHỦ Ý để nút hành động chính của nó luôn hiện, không bị cuộn mất.
+        content = QWidget()
+        outer = QVBoxLayout(content)
 
         file_box = QGroupBox(f"Chọn file & sheet cần xác thực (mặc định: sheet {self.default_sheet})")
         file_layout = QVBoxLayout(file_box)
@@ -162,6 +170,10 @@ class ValidateSheetPanel(QWidget):
         )
         outer.addWidget(map_box)
 
+        # 2 hàng riêng (thay vì dồn 5 nút + 1 nhãn vào 1 hàng) - 1 hàng dễ bị
+        # tràn/bóp trên màn hình hẹp (~1024px): hàng trên là 3 hành động
+        # chính, hàng dưới là điều hướng qua từng lỗi (chỉ có ý nghĩa SAU khi
+        # đã xác thực xong, nên tách riêng cũng hợp lý về luồng thao tác).
         action_row = QHBoxLayout()
         self.btn_validate = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogApplyButton), "Xác thực")
         self.btn_validate.clicked.connect(self._on_validate)
@@ -176,19 +188,22 @@ class ValidateSheetPanel(QWidget):
         self.btn_export.setEnabled(False)
         self.btn_export.clicked.connect(self._on_export)
         action_row.addWidget(self.btn_export)
-        action_row.addSpacing(16)
+        action_row.addStretch(1)
+        outer.addLayout(action_row)
+
+        nav_row = QHBoxLayout()
         self.btn_prev_issue = QPushButton(_icon(self, QStyle.StandardPixmap.SP_ArrowBack), "Lỗi trước")
         self.btn_prev_issue.setEnabled(False)
         self.btn_prev_issue.clicked.connect(self._on_prev_issue)
-        action_row.addWidget(self.btn_prev_issue)
+        nav_row.addWidget(self.btn_prev_issue)
         self.btn_next_issue = QPushButton(_icon(self, QStyle.StandardPixmap.SP_ArrowForward), "Lỗi sau")
         self.btn_next_issue.setEnabled(False)
         self.btn_next_issue.clicked.connect(self._on_next_issue)
-        action_row.addWidget(self.btn_next_issue)
+        nav_row.addWidget(self.btn_next_issue)
         self.lbl_nav = QLabel("")
-        action_row.addWidget(self.lbl_nav)
-        action_row.addStretch(1)
-        outer.addLayout(action_row)
+        nav_row.addWidget(self.lbl_nav)
+        nav_row.addStretch(1)
+        outer.addLayout(nav_row)
 
         summary_row = QHBoxLayout()
         self.lbl_summary = QLabel("")
@@ -217,6 +232,14 @@ class ValidateSheetPanel(QWidget):
         self.tbl_issues.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tbl_issues.cellClicked.connect(self._on_issue_row_clicked)
         outer.addWidget(self.tbl_issues, 1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(scroll)
 
     # ---------------- chọn file/sheet ----------------
     def _scan_folder(self):

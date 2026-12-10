@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFrame,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -36,6 +37,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QStyle,
     QTableWidget,
@@ -278,7 +280,12 @@ class CapXangTab(QWidget):
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        outer = QVBoxLayout(self)
+        # Bọc toàn bộ trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ:
+        # còn đủ chỗ thì mọi thứ hiện đúng như trước (stack vẫn nhận hết
+        # stretch=1 như thiết kế gốc), hết chỗ thì cuộn được thay vì bị bóp
+        # chỉ còn 1-2 dòng bảng lịch sử.
+        content = QWidget()
+        outer = QVBoxLayout(content)
         outer.addWidget(self._build_selector_box())
 
         # QStackedWidget thay vì ẩn/hiện từng widget riêng lẻ (box_dinh_muc/
@@ -293,6 +300,14 @@ class CapXangTab(QWidget):
         self.stack.addWidget(self._build_placeholder_page())
         self.stack.addWidget(self._build_detail_page())
         outer.addWidget(self.stack, 1)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.addWidget(scroll)
 
     def _build_placeholder_page(self):
         page = QWidget()

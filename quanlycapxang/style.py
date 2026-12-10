@@ -49,8 +49,8 @@ QGroupBox {
     background: #ffffff;
     border: 1px solid #dde1e8;
     border-radius: 8px;
-    margin-top: 14px;
-    padding: 14px 10px 10px 10px;
+    margin-top: 10px;
+    padding: 10px 8px 8px 8px;
     font-weight: 600;
     color: #2c3340;
 }
@@ -140,7 +140,7 @@ QPushButton {
     background: #ffffff;
     border: 1px solid #c7ccd4;
     border-radius: 6px;
-    padding: 6px 14px;
+    padding: 5px 12px;
     color: #2c3340;
     font-weight: 600;
 }
@@ -164,7 +164,7 @@ QPushButton#primary {
     background: #2f6fed;
     border: 1px solid #2659c4;
     color: #ffffff;
-    padding: 9px 18px;
+    padding: 7px 16px;
     font-size: 11pt;
 }
 
