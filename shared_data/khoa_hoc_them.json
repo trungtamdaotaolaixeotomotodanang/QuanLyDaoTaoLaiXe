@@ -3,6 +3,8 @@
     {
       "ma_khoa": "B.01K1026",
       "lop": "B.01K1026",
+      "tu_ngay": "01/12/2026",
+      "den_ngay": "21/02/2027",
       "groups": [
         {
           "giao_vien": "Trần Minh Hải",
@@ -19,16 +21,14 @@
           "dinh_muc": 112.0
         },
         {
-          "giao_vien": "Nguyễn Bá Quýnh",
+          "giao_vien": "Võ Phan Chung",
           "xe": "43A90903",
           "ca": "",
           "so_hoc_vien": 5,
           "dinh_muc": 105.0
         }
       ],
-      "tu_ngay": "03/12/2026",
-      "den_ngay": "21/02/2027",
-      "updated_at": "10/12/2026 22:21"
+      "updated_at": "14/12/2026 15:42"
     },
     {
       "ma_khoa": "NHCEK1426",
