@@ -2879,6 +2879,21 @@
       "so_phieu_count": 1,
       "ghi_chu": "Nhập từ sổ Excel chị Phương (CẤP NL 12.26)",
       "phan_loai_so": ""
+    },
+    {
+      "id": "35a1b046945046ff9ac85876caeabc2a",
+      "giao_vien": "Hồ Duy Dũng",
+      "ma_khoa": "48002K262052",
+      "lop": "C1K0926",
+      "xe": "43C16443",
+      "ngay_cap": "14/12/2026",
+      "so_phieu": "1,2,3,4,5",
+      "mat_hang": "Xăng",
+      "so_luong": 250.0,
+      "so_luong_text": "5x50",
+      "so_phieu_count": 5,
+      "ghi_chu": "",
+      "phan_loai_so": "Xăng 20 lít"
     }
   ]
 }
