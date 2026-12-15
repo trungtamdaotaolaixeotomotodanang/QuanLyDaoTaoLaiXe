@@ -2879,21 +2879,6 @@
       "so_phieu_count": 1,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
-    },
-    {
-      "id": "c473c0e4d6d7440f9e5835bf12006ff0",
-      "giao_vien": "Nguyễn Đức Ngự",
-      "ma_khoa": "48002K262036",
-      "lop": "B.01K0926",
-      "xe": "43A87749",
-      "ngay_cap": "13/11/2026",
-      "so_phieu": "",
-      "mat_hang": "Xăng",
-      "so_luong": 150.0,
-      "so_luong_text": "6X25",
-      "so_phieu_count": 6,
-      "ghi_chu": "",
-      "phan_loai_so": "Xăng 20 lít"
     }
   ]
 }
