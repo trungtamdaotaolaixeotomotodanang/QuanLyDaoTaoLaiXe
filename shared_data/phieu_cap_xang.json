@@ -2581,21 +2581,6 @@
       "phan_loai_so": ""
     },
     {
-      "id": "245db3d3faa042e7955b228a189f6949",
-      "giao_vien": "Nguyễn Đức Ngự",
-      "ma_khoa": "48002K262036",
-      "lop": "B.01K0926",
-      "xe": "43A87749",
-      "ngay_cap": "30/10/2026",
-      "so_phieu": "",
-      "mat_hang": "",
-      "so_luong": 150.0,
-      "so_luong_text": "150",
-      "so_phieu_count": 1,
-      "ghi_chu": "Nhập từ sổ Excel chị Phương (CẤP NL T11)",
-      "phan_loai_so": ""
-    },
-    {
       "id": "6f66dc62673a4bd2aa431c6efef55324",
       "giao_vien": "Nguyễn Đức Ngự",
       "ma_khoa": "48002K262036",
