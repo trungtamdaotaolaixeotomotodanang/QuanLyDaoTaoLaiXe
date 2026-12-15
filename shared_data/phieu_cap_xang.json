@@ -2894,6 +2894,21 @@
       "so_phieu_count": 5,
       "ghi_chu": "",
       "phan_loai_so": "Xăng 20 lít"
+    },
+    {
+      "id": "502b8ed0362c49e78b52563ccba909d7",
+      "giao_vien": "Nguyễn Hữu Bin",
+      "ma_khoa": "48002K262045",
+      "lop": "BK0926",
+      "xe": "43A29325",
+      "ngay_cap": "15/12/2026",
+      "so_phieu": "1",
+      "mat_hang": "Dầu 0.05S",
+      "so_luong": 50.0,
+      "so_luong_text": "50",
+      "so_phieu_count": 1,
+      "ghi_chu": "",
+      "phan_loai_so": "50 lít"
     }
   ]
 }
