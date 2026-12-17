@@ -10,8 +10,7 @@ tay định mức của thầy A không được ảnh hưởng tới phần c�
 đã có mã khóa trong key nên định mức sửa tay cũng tự nhiên khác nhau được
 giữa các khóa khác nhau, dù cùng 1 xe/giáo viên đó.
 
-Nằm trong shared_data/ (đồng bộ qua git_sync.py, nút "⬆ Đẩy phiếu/định mức
-lên") giống phieu_cap_xang.json/dinh_muc_xang.json, để máy khác cũng thấy
+Nằm trong shared_data/ (main.py tự đồng bộ qua git_sync.py) giống phieu_cap_xang.json/dinh_muc_xang.json, để máy khác cũng thấy
 đúng định mức đã sửa tay."""
 import json
 from datetime import datetime

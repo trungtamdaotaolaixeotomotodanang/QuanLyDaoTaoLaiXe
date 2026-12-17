@@ -77,8 +77,8 @@ PERIOD_OPTIONS = ["Tùy chọn", "Tuần này", "Tháng này", "Tháng trước"
 _MAU_MO_COI = QColor("#fff1dc")  # nền dòng phiếu không khớp phân công hiện tại
 
 _COLUMN_LABELS = [
-    "Giáo viên", "Khóa học", "Lớp", "Biển số", "Ngày cấp", "Số phiếu/Quyển",
-    "Mặt hàng", "Số lượng", "Phân loại sổ", "Ghi chú",
+    "Giáo viên", "Khóa học", "Lớp", "Biển số", "Ngày cấp", "Số phiếu",
+    "Nhiên liệu", "Số lượng", "Loại sổ", "Ghi chú",
 ]
 _COLUMN_FIELDS = [
     "giao_vien", "ma_khoa", "lop", "xe", "ngay_cap", "so_phieu",
@@ -918,8 +918,8 @@ class TongHopCapXangTab(QWidget):
 
         report.add_sheet(
             "Chi tiet phieu",
-            ["Giáo viên", "Khóa học", "Lớp", "Biển số", "Ngày cấp", "Số phiếu/Quyển", "Mặt hàng",
-             "Số lượng (lít)", "Số phiếu", "Phân loại sổ", "Ghi chú",
+            ["Giáo viên", "Khóa học", "Lớp", "Biển số", "Ngày cấp", "Số phiếu", "Nhiên liệu",
+             "Số lượng (lít)", "Số tờ phiếu", "Loại sổ", "Ghi chú",
              "Khớp phân công", "Không khớp - lý do", "Cách sửa"],
             [
                 [

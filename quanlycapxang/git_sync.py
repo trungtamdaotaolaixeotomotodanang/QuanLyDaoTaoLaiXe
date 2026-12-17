@@ -2,9 +2,8 @@
 - sync_from_remote(): lấy docs/cap_xang_data.json (xe/giáo viên/khóa, từ
   app lái xe) + shared_data/phieu_cap_xang.json, dinh_muc_xang.json (máy
   khác đã đẩy lên) mới nhất về.
-- push_shared_data(): đẩy phiếu cấp xăng/định mức của MÁY NÀY lên - chủ
-  động (nút "⬆ Đẩy phiếu/định mức lên"), không tự động mỗi lần gõ 1 ô, vì
-  ghi phiếu có thể rất nhiều lần/ngày.
+- push_shared_data(): đẩy phiếu cấp xăng/định mức của MÁY NÀY lên - main.py
+  tự gọi ngay sau mỗi lần thêm/sửa/xóa (không có nút bấm tay).
 
 Cùng cơ chế/lý do với quanlygiaovien/git_publish.py - xem file đó để biết
 chi tiết (--autostash, vì sao cần _CREATE_NO_WINDOW khi đóng gói .exe...)."""
@@ -71,17 +70,6 @@ def _run(args):
             "(mạng chậm hoặc mất kết nối)."
         )
 
-
-def has_unpushed_changes():
-    """True nếu phiếu/định mức (FILES_TO_PUSH) đang có thay đổi CHƯA đẩy lên
-    GitHub (chưa bấm "⬆ Đẩy phiếu/định mức lên") - dùng nhắc người dùng ở
-    main.py, tránh quên bấm nút rồi tưởng máy khác đã thấy dữ liệu mới. Chỉ
-    đọc trạng thái cục bộ (không fetch mạng) nên gọi thường xuyên vẫn nhẹ."""
-    existing = [f for f in FILES_TO_PUSH if (REPO_ROOT / f).exists()]
-    if not existing:
-        return False
-    status = _run(["status", "--porcelain", *existing])
-    return bool(status.stdout.strip())
 
 
 def sync_from_remote():

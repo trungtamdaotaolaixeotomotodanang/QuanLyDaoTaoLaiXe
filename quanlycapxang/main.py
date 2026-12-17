@@ -101,9 +101,9 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
         tabs.addTab(self.tab_nhap_so_tay, "NHẬP PHIẾU TỪ SỔ TAY")
 
-        # Không còn nút "🔄 Lấy dữ liệu mới nhất"/"⬆ Đẩy..." - cả 2 việc giờ
-        # TỰ chạy (xem _queue_sync/_queue_push) - chỉ giữ 1 dòng chữ báo nếu
-        # có sự cố (vd mất mạng khiến đẩy lên thất bại) để biết mà kiểm tra.
+        # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
+        # nút bấm - chỉ giữ 1 dòng chữ báo nếu có sự cố (vd mất mạng khiến đẩy
+        # lên thất bại) để biết mà kiểm tra.
         self.lbl_trang_thai = QLabel("")
         self.lbl_trang_thai.setStyleSheet("color: #b3261e; font-weight: 600;")
         top_row = QHBoxLayout()
@@ -130,6 +130,7 @@ class MainWindow(QMainWindow):
         # _queue_push).
         self.tab_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
+        self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
         # Khóa thêm/sửa/xóa -> combobox khóa/xe ở CẤP XĂNG và bảng định mức
         # phải thấy ngay (tab KHÓA HỌC đã model.reload() trước khi phát).

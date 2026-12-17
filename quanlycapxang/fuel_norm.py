@@ -26,8 +26,7 @@ from runtime_paths import app_dir
 APP_DIR = app_dir()
 REPO_ROOT = APP_DIR.parent
 SHARED_DATA_DIR = REPO_ROOT / "shared_data"
-# Nằm trong shared_data/ (đồng bộ qua git, xem main.py nút "Đẩy phiếu/định
-# mức lên") để máy khác cũng dùng được định mức vừa nhập Excel, không cần
+# Nằm trong shared_data/ (main.py tự đồng bộ qua git) để máy khác cũng dùng được định mức vừa nhập Excel, không cần
 # tự import lại file Excel gốc trên từng máy.
 CACHE_FILE = SHARED_DATA_DIR / "dinh_muc_xang.json"
 

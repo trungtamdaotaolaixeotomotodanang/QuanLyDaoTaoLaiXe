@@ -5,8 +5,7 @@ từ file Excel định mức) - file này là sổ nhập tay.
 
 Nằm trong shared_data/ (cố định theo REPO_ROOT, không theo APP_DIR - xem
 quanlygiaovien/publish_data.py để biết lý do) để đồng bộ được qua git giữa
-nhiều máy - xem main.py nút "⬆ Đẩy phiếu/định mức lên" (chủ động, không tự
-push mỗi lần gõ 1 ô, vì ghi phiếu có thể rất nhiều lần/ngày).
+nhiều máy - main.py tự đẩy lên GitHub sau mỗi lần thêm/sửa/xóa phiếu.
 
 id mỗi phiếu là UUID (không phải số tự tăng) - để 2 máy cùng thêm phiếu mới
 trước khi đồng bộ với nhau không bao giờ bị trùng id, tránh ghi đè nhầm lên

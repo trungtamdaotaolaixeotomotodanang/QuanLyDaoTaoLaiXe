@@ -22,6 +22,7 @@ from datetime import date, datetime
 from PySide6.QtCore import QDate, QRegularExpression, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QRegularExpressionValidator
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QComboBox,
     QCompleter,
     QDateEdit,
@@ -52,7 +53,7 @@ from cap_xang_model import contrib_sub_tong, format_allowance_tooltip
 from excel_export import GHI_CHU_TO_DO, ReportWorkbook
 from style import icon as _icon
 
-HISTORY_COLUMNS = ["Ngày cấp", "Biển số", "Số phiếu", "Mặt hàng", "Số lượng", "Phân loại sổ", "Ghi chú"]
+HISTORY_COLUMNS = ["Ngày cấp", "Biển số", "Số phiếu", "Nhiên liệu", "Số lượng", "Loại sổ", "Ghi chú"]
 
 _SO_LUONG_KY_TU_RE = QRegularExpression(r"^[0-9xX, ]*$")
 _SO_LUONG_PHAN_RE = re.compile(r"^(\d+)(?:\s*[xX]\s*(\d+))?$")
@@ -64,31 +65,46 @@ _SO_LUONG_MOI_RE = QRegularExpression(r"^\d*[.,]?\d*$")
 _SO_PHIEU_KY_TU_RE = QRegularExpression(r"^[0-9, \-]*$")
 _SO_PHIEU_PHAN_RE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
 
-# KHÔNG còn ô "Mặt hàng" riêng (Phân loại sổ dưới đây đã đủ cho biết mặt
-# hàng gì, vd "Xăng 20 lít") - danh sách Phân loại sổ CỐ ĐỊNH: mỗi mệnh giá
-# (lít) là 1 LOẠI SỔ RIÊNG (vd "Xăng" có 3 loại sổ - 20/25/30 lít, KHÔNG phải
-# 1 loại sổ "Xăng" dùng chung cho cả 3 mệnh giá), "Dầu 0.01S" chỉ có đúng 1
-# loại sổ (50 lít). Vẫn gõ tự do được, không ràng buộc gì lên Số lượng (xem
-# _GHI_CHU_SO_LUONG). Trường "mat_hang" lưu trong phiếu vẫn giữ (các tab
-# khác đang hiển thị cột này) - suy thẳng từ Phân loại sổ đang chọn, xem
-# _mat_hang_tu_phan_loai_so.
-_PHAN_LOAI_SO_THEO_MAT_HANG = {
-    "Xăng": ["20", "25", "30"],
-    "Dầu 0.05S": ["30", "35", "50", "100"],
-    "Dầu 0.01S": ["50"],
+# Nhiên liệu (lưu vào trường "mat_hang" của phiếu) -> các LOẠI SỔ của nhiên
+# liệu đó (lưu vào "phan_loai_so"), mỗi mệnh giá là 1 loại sổ riêng. Cả 2 hiện
+# thành NÚT BẤM (bấm 1 cái là chọn xong, không phải mở combobox) - chọn
+# Nhiên liệu thì hàng nút Loại sổ tự đổi theo (xem _on_nhien_lieu_changed).
+# Không ràng buộc gì lên Số lượng (nhập tự do).
+LOAI_SO_THEO_NHIEN_LIEU = {
+    "Xăng": ["20 lít", "25 lít", "30 lít"],
+    "Dầu 0.05S": ["30 lít", "35 lít", "50 lít", "100 lít"],
+    "Dầu 0.01S": ["50 lít"],
 }
-PHAN_LOAI_SO_OPTIONS = [
-    f"{mat_hang} {lit} lít"
-    for mat_hang, lits in _PHAN_LOAI_SO_THEO_MAT_HANG.items()
-    for lit in lits
-]
-_MAT_HANG_TU_PHAN_LOAI_RE = re.compile(r"\s*\d+(?:[.,]\d+)?\s*l[íi]t\s*$", re.IGNORECASE)
+NHIEN_LIEU_OPTIONS = list(LOAI_SO_THEO_NHIEN_LIEU)
+_SO_LIT_RE = re.compile(r"(\d+)\s*l[íi]t", re.IGNORECASE)
+
+# Nút chọn nhanh (Nhiên liệu/Loại sổ): bấm vào thì tô màu chính của app.
+_NUT_CHON_QSS = """
+QPushButton#nutChon {
+    padding: 6px 18px; min-width: 64px;
+    background: #ffffff; color: #1f2328;
+    border: 1px solid #c9ced6; border-radius: 6px;
+}
+QPushButton#nutChon:hover { border-color: #3457d5; }
+QPushButton#nutChon:checked {
+    background: #3457d5; color: #ffffff; border-color: #3457d5; font-weight: 600;
+}
+"""
 
 
-def _mat_hang_tu_phan_loai_so(text):
-    """Tách Mặt hàng từ chữ Phân loại sổ đang chọn (vd "Xăng 20 lít" ->
-    "Xăng") - không còn ô Mặt hàng riêng để gõ tay (xem PHAN_LOAI_SO_OPTIONS)."""
-    return _MAT_HANG_TU_PHAN_LOAI_RE.sub("", text or "").strip()
+def _nhien_lieu_tu_phieu(mat_hang, phan_loai_so):
+    """Quy mat_hang/phan_loai_so của phiếu (kể cả phiếu cũ: "Dầu", "Dầu 0.5S",
+    "Xăng 30 lít", "0.01S - 50 lít"...) về đúng 1 trong NHIEN_LIEU_OPTIONS,
+    để bấm sẵn đúng nút khi nạp phiếu lên sửa."""
+    mh = (mat_hang or "").lower()
+    if "xăng" in mh:
+        return "Xăng"
+    text = f"{mh} {(phan_loai_so or '').lower()}"
+    if "0.01" in text:
+        return "Dầu 0.01S"
+    if "dầu" in text or "0.05" in text or "0.5" in text:
+        return "Dầu 0.05S"
+    return NHIEN_LIEU_OPTIONS[0]
 
 _GHI_CHU_SO_LUONG = (
     "Nhập 1 số (vd 50) hoặc SỐ PHIẾUxSỐ LÍT (vd 2x30 = 2 phiếu, mỗi phiếu 30 "
@@ -194,30 +210,6 @@ def parse_so_phieu(text):
     if any(n < 1 or n > 100 for n in result):
         return None
     return result
-
-
-class _EditableCombo(QComboBox):
-    """Combobox gõ tự do + gợi ý từ các giá trị đã nhập trước đó (vd "Mặt
-    hàng", "Phân loại sổ") - không ép phải chọn trong danh sách."""
-
-    def __init__(self, suggestions, text, parent=None):
-        super().__init__(parent)
-        self.setEditable(True)
-        self.setInsertPolicy(QComboBox.NoInsert)
-        self.set_suggestions(suggestions)
-        self.setCurrentText(text)
-
-    def set_suggestions(self, suggestions):
-        current = self.currentText()
-        self.blockSignals(True)
-        self.clear()
-        self.addItems(suggestions)
-        self.setCurrentText(current)
-        completer = QCompleter(suggestions, self)
-        completer.setCaseSensitivity(Qt.CaseInsensitive)
-        completer.setFilterMode(Qt.MatchContains)
-        self.setCompleter(completer)
-        self.blockSignals(False)
 
 
 class _StatChip(QWidget):
@@ -440,10 +432,9 @@ class CapXangTab(QWidget):
         grid.setHorizontalSpacing(10)
         grid.setVerticalSpacing(8)
 
-        # Lưới 2 cột nhãn:ô, xếp từng CẶP liên quan cùng 1 hàng cho dễ đọc
-        # (khác layout cũ: nối liền 3-4 ô/hàng không theo quy luật, mỗi hàng
-        # rộng khác nhau) - Ngày/Biển số (khi nào, xe nào), Phân loại sổ/Số
-        # lượng (loại gì, bao nhiêu), Số phiếu/Ghi chú (sổ sách).
+        # Lưới 2 cột nhãn:ô, xếp từng CẶP liên quan cùng 1 hàng cho dễ đọc -
+        # Ngày/Biển số (khi nào, xe nào), Nhiên liệu/Loại sổ (cấp gì, ghi sổ
+        # nào), Số lượng/Số phiếu (bao nhiêu, phiếu số mấy), Ghi chú cuối.
         grid.addWidget(_nhan_form("Ngày cấp:"), 0, 0)
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
@@ -458,28 +449,47 @@ class CapXangTab(QWidget):
         self.cbo_xe.lineEdit().editingFinished.connect(lambda: self._on_selector_changed("xe"))
         grid.addWidget(self.cbo_xe, 0, 3)
 
-        grid.addWidget(_nhan_form("Phân loại sổ:"), 1, 0)
-        self.cbo_phan_loai = _EditableCombo(PHAN_LOAI_SO_OPTIONS, PHAN_LOAI_SO_OPTIONS[0])
-        grid.addWidget(self.cbo_phan_loai, 1, 1)
+        box.setStyleSheet(_NUT_CHON_QSS)
 
-        grid.addWidget(_nhan_form("Số lượng:"), 1, 2)
+        grid.addWidget(_nhan_form("Nhiên liệu:"), 1, 0)
+        self.grp_nhien_lieu = QButtonGroup(self)
+        hang_nl = QHBoxLayout()
+        hang_nl.setSpacing(8)
+        for nl in NHIEN_LIEU_OPTIONS:
+            btn = self._nut_chon(nl)
+            self.grp_nhien_lieu.addButton(btn)
+            hang_nl.addWidget(btn)
+        hang_nl.addStretch(1)
+        self.grp_nhien_lieu.buttonClicked.connect(lambda b: self._on_nhien_lieu_changed(b.text()))
+        grid.addLayout(hang_nl, 1, 1, 1, 3)
+
+        grid.addWidget(_nhan_form("Loại sổ:"), 2, 0)
+        self.grp_loai_so = QButtonGroup(self)
+        self.hang_loai_so = QHBoxLayout()
+        self.hang_loai_so.setSpacing(8)
+        self.hang_loai_so.addStretch(1)
+        grid.addLayout(self.hang_loai_so, 2, 1, 1, 3)
+
+        grid.addWidget(_nhan_form("Số lượng:"), 3, 0)
         self.txt_so_luong = QLineEdit()
         self.txt_so_luong.setValidator(QRegularExpressionValidator(_SO_LUONG_KY_TU_RE))
         self.txt_so_luong.setPlaceholderText("vd: 2x30, 4x20, 20, 50")
         self.txt_so_luong.setToolTip(_GHI_CHU_SO_LUONG)
         self.txt_so_luong.returnPressed.connect(self._on_submit)
-        grid.addWidget(self.txt_so_luong, 1, 3)
+        grid.addWidget(self.txt_so_luong, 3, 1)
 
-        grid.addWidget(_nhan_form("Số phiếu:"), 2, 0)
+        grid.addWidget(_nhan_form("Số phiếu:"), 3, 2)
         self.txt_so_phieu = QLineEdit()
         self.txt_so_phieu.setValidator(QRegularExpressionValidator(_SO_PHIEU_KY_TU_RE))
         self.txt_so_phieu.setPlaceholderText("vd: 2,3,4 hoặc 2-4")
         self.txt_so_phieu.setToolTip(_GHI_CHU_SO_PHIEU)
-        grid.addWidget(self.txt_so_phieu, 2, 1)
+        grid.addWidget(self.txt_so_phieu, 3, 3)
 
-        grid.addWidget(_nhan_form("Ghi chú:"), 2, 2)
+        grid.addWidget(_nhan_form("Ghi chú:"), 4, 0)
         self.txt_ghi_chu = QLineEdit()
-        grid.addWidget(self.txt_ghi_chu, 2, 3)
+        grid.addWidget(self.txt_ghi_chu, 4, 1, 1, 3)
+
+        self._chon_nhien_lieu(NHIEN_LIEU_OPTIONS[0])
 
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
@@ -501,8 +511,55 @@ class CapXangTab(QWidget):
         self.lbl_submit_status.setStyleSheet("color: #1a7f37; font-weight: 600;")
         row_nut.addWidget(self.lbl_submit_status)
         row_nut.addStretch(1)
-        grid.addLayout(row_nut, 3, 0, 1, 4)
+        grid.addLayout(row_nut, 5, 0, 1, 4)
         return box
+
+    @staticmethod
+    def _nut_chon(text):
+        btn = QPushButton(text)
+        btn.setObjectName("nutChon")
+        btn.setCheckable(True)
+        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        return btn
+
+    def _chon_nhien_lieu(self, nhien_lieu, loai_so=None):
+        """Bấm sẵn nút Nhiên liệu `nhien_lieu` (từ code, không qua click) rồi
+        dựng lại hàng Loại sổ - `loai_so` như _on_nhien_lieu_changed."""
+        for btn in self.grp_nhien_lieu.buttons():
+            btn.setChecked(btn.text() == nhien_lieu)
+        self._on_nhien_lieu_changed(nhien_lieu, loai_so)
+
+    def _on_nhien_lieu_changed(self, nhien_lieu, loai_so=None):
+        """Dựng lại hàng nút Loại sổ theo nhiên liệu vừa chọn rồi bấm sẵn
+        `loai_so` (mặc định: sổ ĐẦU TIÊN). Phiếu cũ có Loại sổ không nằm trong
+        danh sách (vd gõ tay trước đây) thì thêm 1 nút riêng cho giá trị đó -
+        sửa phiếu cũ không bị mất/đổi Loại sổ mà người dùng không hề chọn."""
+        for btn in self.grp_loai_so.buttons():
+            self.grp_loai_so.removeButton(btn)
+            self.hang_loai_so.removeWidget(btn)
+            # Tách khỏi box NGAY - deleteLater chỉ xóa ở vòng sự kiện sau, lúc
+            # đó nút cũ vẫn treo trên box (ngoài layout) và đè lên các ô khác.
+            btn.hide()
+            btn.setParent(None)
+            btn.deleteLater()
+
+        items = list(LOAI_SO_THEO_NHIEN_LIEU.get(nhien_lieu, []))
+        if loai_so and loai_so not in items:
+            items.append(loai_so)
+        chon = loai_so or (items[0] if items else None)
+        for i, text in enumerate(items):
+            btn = self._nut_chon(text)
+            btn.setChecked(text == chon)
+            self.grp_loai_so.addButton(btn)
+            self.hang_loai_so.insertWidget(i, btn)
+
+    def _nhien_lieu_dang_chon(self):
+        btn = self.grp_nhien_lieu.checkedButton()
+        return btn.text() if btn else ""
+
+    def _loai_so_dang_chon(self):
+        btn = self.grp_loai_so.checkedButton()
+        return btn.text() if btn else ""
 
     # ---------------- 3 combobox liên kết ----------------
     def _on_selector_changed(self, source=None):
@@ -1020,12 +1077,12 @@ class CapXangTab(QWidget):
         if not self._confirm_vuot_dinh_muc(a, self._current_allowance, tong_lit, old_lit):
             return
 
-        phan_loai_so = self.cbo_phan_loai.currentText().strip()
+        phan_loai_so = self._loai_so_dang_chon()
         fields = {
             "giao_vien": a["giao_vien"], "ma_khoa": a["ma_khoa"], "lop": a["lop"], "xe": a["xe"],
             "ngay_cap": ngay_cap.strftime("%d/%m/%Y"),
             "so_phieu": self.txt_so_phieu.text().strip(),
-            "mat_hang": _mat_hang_tu_phan_loai_so(phan_loai_so),
+            "mat_hang": self._nhien_lieu_dang_chon(),
             "so_luong": tong_lit, "so_luong_text": so_luong_text, "so_phieu_count": tong_phieu,
             "ghi_chu": self.txt_ghi_chu.text().strip(),
             "phan_loai_so": phan_loai_so,
@@ -1082,7 +1139,15 @@ class CapXangTab(QWidget):
         ngay = _parse_ngay(record.get("ngay_cap", ""))
         self.date_edit.setDate(QDate(ngay.year, ngay.month, ngay.day) if ngay else QDate.currentDate())
         self.txt_so_luong.setText(record.get("so_luong_text") or _fmt_so(record.get("so_luong")))
-        self.cbo_phan_loai.setCurrentText(record.get("phan_loai_so", ""))
+        # Phiếu cũ ghi Loại sổ kiểu khác (vd "Xăng 30 lít", "0.05S - 50 lít")
+        # -> quy về đúng nút "30 lít"/"50 lít" nếu có, không thì giữ nguyên chữ
+        # cũ thành 1 nút riêng (xem _on_nhien_lieu_changed).
+        phan_loai_so = (record.get("phan_loai_so") or "").strip()
+        nhien_lieu = _nhien_lieu_tu_phieu(record.get("mat_hang"), phan_loai_so)
+        m = _SO_LIT_RE.search(phan_loai_so)
+        if m and f"{m.group(1)} lít" in LOAI_SO_THEO_NHIEN_LIEU[nhien_lieu]:
+            phan_loai_so = f"{m.group(1)} lít"
+        self._chon_nhien_lieu(nhien_lieu, phan_loai_so or None)
         self.txt_so_phieu.setText(record.get("so_phieu", ""))
         self.txt_ghi_chu.setText(record.get("ghi_chu", ""))
         self.btn_submit.setText("Lưu thay đổi")
@@ -1095,8 +1160,9 @@ class CapXangTab(QWidget):
         self.txt_so_luong.clear()
         self.txt_so_phieu.clear()
         self.txt_ghi_chu.clear()
-        self.cbo_phan_loai.set_suggestions(PHAN_LOAI_SO_OPTIONS)
-        self.cbo_phan_loai.setCurrentText(PHAN_LOAI_SO_OPTIONS[0])
+        # Giữ nguyên Nhiên liệu đang chọn (thường cấp liền nhiều phiếu cùng
+        # loại), chỉ đưa Loại sổ về sổ đầu tiên của nhiên liệu đó.
+        self._on_nhien_lieu_changed(self._nhien_lieu_dang_chon())
         self.btn_submit.setText("Cấp xăng")
         self.btn_cancel_edit.setVisible(False)
         self.btn_delete_record.setVisible(False)

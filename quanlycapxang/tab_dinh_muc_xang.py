@@ -22,7 +22,7 @@ mã khóa+xe ở tab CẤP XĂNG) - để biết đã cấp gồm những lần 
 mà nói là vượt."""
 from datetime import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -58,7 +58,7 @@ EXPORT_COLUMNS = [
     "Còn lại (lít)", "Vượt định mức",
 ]
 
-_CHI_TIET_COLUMNS = ["Ngày cấp", "Số phiếu/Quyển", "Mặt hàng", "Số lượng (lít)", "Phân loại sổ", "Ghi chú"]
+_CHI_TIET_COLUMNS = ["Ngày cấp", "Số phiếu", "Nhiên liệu", "Số lượng (lít)", "Loại sổ", "Ghi chú"]
 
 ALL_TEACHERS_LABEL = "-- Tất cả giáo viên --"
 # Lọc theo trạng thái khóa - mặc định chỉ khóa đang dạy; "Đã đào tạo" để
@@ -89,6 +89,9 @@ def _fmt_so(value):
 
 
 class DinhMucXangTab(QWidget):
+    # Vừa đọc file Excel định mức mới -> main.py tự đẩy dinh_muc_xang.json lên GitHub.
+    du_lieu_da_doi = Signal()
+
     """Tab ĐỊNH MỨC XĂNG: lấy dữ liệu từ DataModel (data.json + dinh_muc_xang.json)."""
 
     def __init__(self, model, parent=None):
@@ -119,10 +122,10 @@ class DinhMucXangTab(QWidget):
         self.model.reload()
         self._update_dinh_muc_file_label()
         self._search_by_teacher()
+        self.du_lieu_da_doi.emit()
         QMessageBox.information(
             self, "Hoàn tất",
-            "Đã đọc xong file định mức. Bấm \"⬆ Đẩy phiếu/định mức lên\" ở "
-            "góc trên để máy khác cũng thấy file này.",
+            "Đã đọc xong file định mức - app sẽ tự đẩy lên để máy khác cũng thấy.",
         )
 
     def _on_show_history(self):
@@ -267,7 +270,7 @@ class DinhMucXangTab(QWidget):
 
     def refresh(self):
         """Nạp lại danh sách giáo viên + tra cứu lại lựa chọn đang chọn (nếu
-        có) - gọi sau khi bấm "Lấy dữ liệu mới nhất" ở main.py."""
+        có) - main.py gọi sau mỗi lần tự đồng bộ từ GitHub."""
         teacher_text = self.cbo_teacher.currentText().strip()
         self._load_filters()
         self._update_dinh_muc_file_label()

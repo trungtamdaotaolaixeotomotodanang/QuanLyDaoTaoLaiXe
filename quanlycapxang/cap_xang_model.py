@@ -81,7 +81,7 @@ class CapXangModel:
 
     def reload(self):
         """Đọc lại docs/cap_xang_data.json + cache định mức từ đĩa - gọi lúc
-        mở app và sau khi bấm "Lấy dữ liệu mới nhất" (xem main.py)."""
+        mở app và sau mỗi lần tự đồng bộ từ GitHub (xem main.py _on_git_done)."""
         if self.json_path.exists():
             raw = json.loads(self.json_path.read_text(encoding="utf-8"))
         else:
