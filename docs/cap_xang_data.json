@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T14:36:09",
+  "generated_at": "2026-12-23T14:53:16",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -1093,6 +1093,86 @@
           "xe": "43B03765",
           "ca": "Ca 2",
           "so_hoc_vien": 6
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262051",
+      "lop": "B.01K1026",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Trần Minh Hải",
+          "xe": "43A38936",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Huỳnh Ngọc Tân",
+          "xe": "43A90278",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Văn Mỹ",
+          "xe": "43A82518",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Lê Quang Nghĩa",
+          "xe": "43A82518",
+          "ca": "",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Nguyễn Thành Trung",
+          "xe": "43B31663",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Đức Ngự",
+          "xe": "43A87749",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Bá Quýnh",
+          "xe": "43A90903",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Tạ Minh Thuận",
+          "xe": "43A81627",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Trần Quốc Khánh",
+          "xe": "43A28637",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Việt Lâm",
+          "xe": "43A36395",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Lê Quốc Việt",
+          "xe": "43A04152",
+          "ca": "",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Nguyễn Chính Nghĩa",
+          "xe": "43A04152",
+          "ca": "",
+          "so_hoc_vien": 3
         }
       ]
     },

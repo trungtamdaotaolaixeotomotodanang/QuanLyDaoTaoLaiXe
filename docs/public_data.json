@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T14:36:09",
+  "generated_at": "2026-12-23T14:53:16",
   "teachers": {
     "48002001": {
       "ten": "Nguyễn Anh Dương",
@@ -855,6 +855,44 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/e81faf75-9f1a-4b63-8c70-032e71d8c435"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A38936",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "CAO THỊ XUÂN CHÂU",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "LÊ LINH CHI",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "ĐẶNG PHƯỚC DIỆU MY",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ NỮ",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN TRỌNG NGHĨA",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/e81faf75-9f1a-4b63-8c70-032e71d8c435"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002017.pdf",
@@ -1060,6 +1098,44 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/7101fcfc-1884-4b49-a404-72b0ada8aa8a"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A28637",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "NGUYỄN TRẦN NGỌC ÁNH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "HUỲNH THỊ VIÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN MINH THƯ",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN ĐOAN TRANG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "ĐẶNG TRẦN CÔNG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/7101fcfc-1884-4b49-a404-72b0ada8aa8a"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002021.pdf",
@@ -1209,11 +1285,49 @@
     },
     "48002025": {
       "ten": "Nguyễn Việt Lâm",
-      "dien_thoai": "0903577027",
+      "dien_thoai": "0942369469",
       "ngay_sinh": "04/02/1974",
       "dia_chi": "Phường Thanh Khê, Thành phố Đà Nẵng",
       "hang_lai_xe": "D2",
       "khoa_dang_day": [
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A36395",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "NGUYỄN LAN ANH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "CAO THỊ NEN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ DỊU THU",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN THỊ HỒNG LINH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN HỮU HOÀNG TÙNG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/970de159-c16f-4bad-9794-a8ff6c966075"
+        },
         {
           "ma_khoa": "48002K262052",
           "lop": "C1K0926",
@@ -1509,6 +1623,34 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/db1ec6da-7310-4867-a2c0-f63ceccf7191"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A82518",
+          "so_hoc_vien": 3,
+          "hoc_vien": [
+            {
+              "ten": "HUỲNH THỊ HOÀNG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGÔ THỊ LAN YÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "ĐỖ THỊ SƯƠNG MAI",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/db1ec6da-7310-4867-a2c0-f63ceccf7191"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002030.pdf",
@@ -1543,6 +1685,29 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/db1ec6da-7310-4867-a2c0-f63ceccf7191"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A82518",
+          "so_hoc_vien": 2,
+          "hoc_vien": [
+            {
+              "ten": "LÊ THỊ THƠ",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ ANH THÚY",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/db1ec6da-7310-4867-a2c0-f63ceccf7191"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002031.pdf",
@@ -1550,11 +1715,40 @@
     },
     "48002032": {
       "ten": "Nguyễn Chính Nghĩa",
-      "dien_thoai": "",
+      "dien_thoai": "0905154268",
       "ngay_sinh": "24/02/1983",
       "dia_chi": "Phường Hòa Xuân, Thành phố Đà Nẵng",
       "hang_lai_xe": "D2",
-      "khoa_dang_day": [],
+      "khoa_dang_day": [
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A04152",
+          "so_hoc_vien": 3,
+          "hoc_vien": [
+            {
+              "ten": "NGUYỄN TRƯỜNG KHÁNH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ ÁNH NGỌC",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ LAN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/89dc7ce7-47bf-487c-b808-c59ae48406b5"
+        }
+      ],
       "ho_so_file": "files/ho_so_gv/48002032.pdf",
       "anh_file": "files/anh_gv/48002032.jpg"
     },
@@ -1708,6 +1902,44 @@
             }
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/e1900d92-c412-43d0-9ba9-ddd623426e3f"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A87749",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "PHẠM THỊ HƯƠNG GIANG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "LÊ NHẬT VI",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN ĐAN KHUÊ",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "LÊ NGUYỄN HẠNH MIÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "LÊ THỊ SƯƠNG",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/e1900d92-c412-43d0-9ba9-ddd623426e3f"
         }
       ],
@@ -2118,6 +2350,44 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/8075bf34-ab7c-406a-997b-1b51457289c7"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A90903",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "TRƯƠNG THỊ KIM THOA",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "THÁI THỊ HỒNG HẠNH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN THỊ OANH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "VÕ VĂN NHẪN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "VÕ THỊ DIỆN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/8075bf34-ab7c-406a-997b-1b51457289c7"
         }
       ],
       "ho_so_file": null,
@@ -2249,6 +2519,44 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/0c161b32-9d7f-47e8-80ac-b179f7566d99"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A90278",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "TRẦN NGỌC NHƯ NY",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ THÙY LINH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ PHƯƠNG TÂM",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ DUYÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "LÊ NGÔ TƯỜNG VY",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/0c161b32-9d7f-47e8-80ac-b179f7566d99"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002043.pdf",
@@ -2356,6 +2664,44 @@
             }
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/c1adae53-9e8c-46aa-adbb-0974611d1102"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A81627",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "NGUYỄN THỊ KIM CHI",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "HUỲNH KIM TĨNH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "PHẠM THỊ NY NA",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN THỊ ANH THƯ",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "ĐỖ THIÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/c1adae53-9e8c-46aa-adbb-0974611d1102"
         }
       ],
@@ -2857,6 +3203,29 @@
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/89dc7ce7-47bf-487c-b808-c59ae48406b5"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43A04152",
+          "so_hoc_vien": 2,
+          "hoc_vien": [
+            {
+              "ten": "PHAN NGỌC BẢO TRÂM",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ TÚ UYÊN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/89dc7ce7-47bf-487c-b808-c59ae48406b5"
         }
       ],
       "ho_so_file": "files/ho_so_gv/48002054.pdf",
@@ -3081,6 +3450,44 @@
             }
           ],
           "lich_hoc_pdf": "files/lich_hoc/48002K262036.pdf",
+          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/d5e566a2-d00e-41c8-9c41-1fa0fb6a9ce9"
+        },
+        {
+          "ma_khoa": "48002K262051",
+          "lop": "B.01K1026",
+          "ca": "",
+          "tu_ngay": "",
+          "den_ngay": "",
+          "xe": "43B31663",
+          "so_hoc_vien": 5,
+          "hoc_vien": [
+            {
+              "ten": "NGUYỄN THỊ HỒNG YẾN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "TRẦN THỊ MỸ KIỀU",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THANH NHI",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "PHẠM THỊ NHẬT VÂN",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            },
+            {
+              "ten": "NGUYỄN THỊ MỸ HẠNH",
+              "ket_qua_thi": "",
+              "ngay_tot_nghiep": ""
+            }
+          ],
+          "lich_hoc_pdf": null,
           "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/d5e566a2-d00e-41c8-9c41-1fa0fb6a9ce9"
         }
       ],
