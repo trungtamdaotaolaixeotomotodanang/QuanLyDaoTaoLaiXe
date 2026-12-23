@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T14:53:16",
+  "generated_at": "2026-12-23T15:06:24",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -1099,8 +1099,8 @@
     {
       "ma_khoa": "48002K262051",
       "lop": "B.01K1026",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "13/11/2026",
+      "den_ngay": "01/02/2027",
       "groups": [
         {
           "giao_vien": "Trần Minh Hải",
