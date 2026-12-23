@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T14:21:55",
+  "generated_at": "2026-12-23T14:25:04",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -2963,8 +2963,8 @@
     {
       "ma_khoa": "48002K26D2001&D2002",
       "lop": "NHD2K0126",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "03/02/2026",
+      "den_ngay": "20/03/2026",
       "groups": [
         {
           "giao_vien": "Bùi Kiến Quốc",
@@ -2983,8 +2983,8 @@
     {
       "ma_khoa": "48002K26D2003&D2004",
       "lop": "NHD2K0226",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "06/03/2026",
+      "den_ngay": "05/04/2026",
       "groups": [
         {
           "giao_vien": "Đoàn Công Minh",
