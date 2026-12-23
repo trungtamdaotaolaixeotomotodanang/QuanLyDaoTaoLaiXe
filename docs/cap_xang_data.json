@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T09:07:35",
+  "generated_at": "2026-12-23T09:19:06",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -69,8 +69,8 @@
     {
       "ma_khoa": "48002K25B0101",
       "lop": "B.01K0126",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "27/01/2026",
+      "den_ngay": "04/04/2026",
       "groups": [
         {
           "giao_vien": "Trần Minh Hải",
@@ -125,8 +125,8 @@
     {
       "ma_khoa": "48002K25C1013",
       "lop": "C1K0126",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "21/01/2026",
+      "den_ngay": "14/04/2026",
       "groups": [
         {
           "giao_vien": "Hồ Duy Dũng",
@@ -157,8 +157,8 @@
     {
       "ma_khoa": "48002K25CE015",
       "lop": "NHCEK0126,C-CE",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "09/01/2026",
+      "den_ngay": "04/02/2026",
       "groups": [
         {
           "giao_vien": "Nguyễn Nam Phương",
@@ -1227,8 +1227,8 @@
     {
       "ma_khoa": "48002K262057",
       "lop": "BK1026",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "26/11/2026",
+      "den_ngay": "22/02/2027",
       "groups": [
         {
           "giao_vien": "Nguyễn Đình Ánh",
@@ -1367,8 +1367,8 @@
     {
       "ma_khoa": "48002K262058",
       "lop": "NHCEK1426",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "21/11/2026",
+      "den_ngay": "26/12/2026",
       "groups": [
         {
           "giao_vien": "Nguyễn Nam Phương",
@@ -1387,8 +1387,8 @@
     {
       "ma_khoa": "48002K262059&K262060",
       "lop": "NHD2K1626",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "21/11/2026",
+      "den_ngay": "02/01/2027",
       "groups": [
         {
           "giao_vien": "Đoàn Công Minh",
@@ -1407,8 +1407,8 @@
     {
       "ma_khoa": "48002K262061&48002K262062",
       "lop": "NHDK1226",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "24/11/2026",
+      "den_ngay": "10/01/2027",
       "groups": [
         {
           "giao_vien": "Lương Văn Quang",
@@ -1427,8 +1427,8 @@
     {
       "ma_khoa": "48002K262065",
       "lop": "NHCK0726",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "09/12/2026",
+      "den_ngay": "08/01/2027",
       "groups": [
         {
           "giao_vien": "Phùng Trần Ngọc",
@@ -1447,8 +1447,8 @@
     {
       "ma_khoa": "48002K262066&K262067&K262068",
       "lop": "NHD2K1726",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "09/12/2026",
+      "den_ngay": "13/01/2027",
       "groups": [
         {
           "giao_vien": "Bùi Kiến Quốc",
@@ -1473,8 +1473,8 @@
     {
       "ma_khoa": "48002K262069",
       "lop": "NHCEK1526,C-CE",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "15/12/2026",
+      "den_ngay": "19/01/2027",
       "groups": [
         {
           "giao_vien": "Đinh Văn Thảo",
@@ -1633,8 +1633,8 @@
     {
       "ma_khoa": "48002K26B0102",
       "lop": "BK0126-L1",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "27/01/2026",
+      "den_ngay": "05/04/2026",
       "groups": [
         {
           "giao_vien": "Nguyễn Đình Ánh",
@@ -1701,8 +1701,8 @@
     {
       "ma_khoa": "48002K26B0103",
       "lop": "BK0126-L2",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "27/01/2026",
+      "den_ngay": "05/04/2026",
       "groups": [
         {
           "giao_vien": "Võ Phan Chung",
@@ -2513,8 +2513,8 @@
     {
       "ma_khoa": "48002K26C0001&K26C0002",
       "lop": "NHCK0126",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "16/04/2026",
+      "den_ngay": "16/05/2026",
       "groups": [
         {
           "giao_vien": "Lê Văn Long",
@@ -2685,8 +2685,8 @@
     {
       "ma_khoa": "48002K26CE001",
       "lop": "NHCEK0226,C-CE",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "05/02/2026",
+      "den_ngay": "13/03/2026",
       "groups": [
         {
           "giao_vien": "Nguyễn Nam Phương",
@@ -2789,8 +2789,8 @@
     {
       "ma_khoa": "48002K26D0001&D0002",
       "lop": "NHDK0126",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "03/02/2026",
+      "den_ngay": "20/03/2026",
       "groups": [
         {
           "giao_vien": "Phùng Trần Ngọc",
@@ -2803,8 +2803,8 @@
     {
       "ma_khoa": "48002K26D0003&48002K26D0004",
       "lop": "NHDK0226",
-      "tu_ngay": "",
-      "den_ngay": "",
+      "tu_ngay": "06/03/2026",
+      "den_ngay": "20/04/2026",
       "groups": [
         {
           "giao_vien": "Lương Văn Quang",
