@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T14:16:11",
+  "generated_at": "2026-12-23T14:21:55",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -2957,6 +2957,40 @@
           "xe": "43B08917",
           "ca": "Ca 2",
           "so_hoc_vien": 10
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26D2001&D2002",
+      "lop": "NHD2K0126",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Bùi Kiến Quốc",
+          "xe": "43B03568",
+          "ca": "",
+          "so_hoc_vien": 10
+        },
+        {
+          "giao_vien": "Lê Văn Long",
+          "xe": "43B03508",
+          "ca": "",
+          "so_hoc_vien": 10
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26D2003&D2004",
+      "lop": "NHD2K0226",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Đoàn Công Minh",
+          "xe": "43B03537",
+          "ca": "",
+          "so_hoc_vien": 12
         }
       ]
     },
