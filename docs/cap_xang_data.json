@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-21T07:54:52",
+  "generated_at": "2026-12-23T09:07:35",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -66,6 +66,108 @@
     "Đặng Hoàng Phương"
   ],
   "courses": [
+    {
+      "ma_khoa": "48002K25B0101",
+      "lop": "B.01K0126",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Trần Minh Hải",
+          "xe": "43A38936",
+          "ca": "Ca 1",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Lê Quang Nghĩa",
+          "xe": "43A38936",
+          "ca": "Ca 2",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Nguyễn Văn Mỹ",
+          "xe": "43A82518",
+          "ca": "Ca 1",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trần Quốc Khánh",
+          "xe": "43A82518",
+          "ca": "Ca 2",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Huỳnh Ngọc Tân",
+          "xe": "43A90278",
+          "ca": "Ca 1",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Thành Trung",
+          "xe": "43A87749",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Bá Quýnh",
+          "xe": "43A90903",
+          "ca": "",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Nguyễn Như Hiếu",
+          "xe": "43A27272",
+          "ca": "",
+          "so_hoc_vien": 3
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K25C1013",
+      "lop": "C1K0126",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Hồ Duy Dũng",
+          "xe": "43C16443",
+          "ca": "Ca 1",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lương Văn Quang",
+          "xe": "43C16443",
+          "ca": "Ca 2",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Lê Bá Kiệt",
+          "xe": "43C15844",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Phạm Tấn Thịnh",
+          "xe": "43C15886",
+          "ca": "",
+          "so_hoc_vien": 4
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K25CE015",
+      "lop": "NHCEK0126,C-CE",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Nguyễn Nam Phương",
+          "xe": "43C16506",
+          "ca": "",
+          "so_hoc_vien": 8
+        }
+      ]
+    },
     {
       "ma_khoa": "48002K262013",
       "lop": "B.01K0626",
@@ -1123,6 +1225,272 @@
       ]
     },
     {
+      "ma_khoa": "48002K262057",
+      "lop": "BK1026",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Nguyễn Đình Ánh",
+          "xe": "43A34074",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lê Huỳnh Đức",
+          "xe": "92A09884",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trương Công Sỹ",
+          "xe": "43A27493",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trần Ngọc Tuấn",
+          "xe": "43A01510",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Như Hiếu",
+          "xe": "43A32035",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Đức Thành Duy",
+          "xe": "43A29259",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Nguyễn Trường Sa",
+          "xe": "43A29272",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Huỳnh Quốc Bảo",
+          "xe": "43A29261",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Thành Công",
+          "xe": "43B30483",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Hồ Minh Tin",
+          "xe": "43A29288",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Phan Đức Nguyên Vũ",
+          "xe": "43A29360",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lê Trương Lai",
+          "xe": "92A39094",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Nguyễn Hữu Bin",
+          "xe": "43A29325",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trần Ngô Đông Phương",
+          "xe": "43A29274",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lê Văn Đông",
+          "xe": "43A67165",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Huỳnh Tấn Lai",
+          "xe": "43A29358",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trần Thanh Hùng",
+          "xe": "43A29211",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Võ Thành Trung",
+          "xe": "43A29301",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Hoàng Minh Đức",
+          "xe": "43A29337",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Giao Thanh Tùng",
+          "xe": "43A29282",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Đinh Sỹ Liêm",
+          "xe": "43A27590",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Bùi Kiến Quốc",
+          "xe": "43A23681",
+          "ca": "",
+          "so_hoc_vien": 2
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262058",
+      "lop": "NHCEK1426",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Nguyễn Nam Phương",
+          "xe": "43C16506",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Nguyễn Nam Phương",
+          "xe": "43C16506",
+          "ca": "Ca 2",
+          "so_hoc_vien": 6
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262059&K262060",
+      "lop": "NHD2K1626",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Đoàn Công Minh",
+          "xe": "43B03765",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Đoàn Công Minh",
+          "xe": "43B03765",
+          "ca": "Ca 2",
+          "so_hoc_vien": 8
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262061&48002K262062",
+      "lop": "NHDK1226",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Lương Văn Quang",
+          "xe": "43B03663",
+          "ca": "Ca 1",
+          "so_hoc_vien": 7
+        },
+        {
+          "giao_vien": "Lương Văn Quang",
+          "xe": "43B03663",
+          "ca": "Ca 2",
+          "so_hoc_vien": 8
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262065",
+      "lop": "NHCK0726",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Phùng Trần Ngọc",
+          "xe": "43C15836",
+          "ca": "Ca 1",
+          "so_hoc_vien": 7
+        },
+        {
+          "giao_vien": "Phùng Trần Ngọc",
+          "xe": "43C15836",
+          "ca": "Ca 2",
+          "so_hoc_vien": 7
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262066&K262067&K262068",
+      "lop": "NHD2K1726",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Bùi Kiến Quốc",
+          "xe": "43B03568",
+          "ca": "",
+          "so_hoc_vien": 10
+        },
+        {
+          "giao_vien": "Lê Văn Long",
+          "xe": "43B26084",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Lê Văn Long",
+          "xe": "43B26084",
+          "ca": "Ca 2",
+          "so_hoc_vien": 7
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K262069",
+      "lop": "NHCEK1526,C-CE",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Đinh Văn Thảo",
+          "xe": "43B19466",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Đinh Văn Thảo",
+          "xe": "43B19466",
+          "ca": "Ca 2",
+          "so_hoc_vien": 6
+        }
+      ]
+    },
+    {
       "ma_khoa": "48002K26B003",
       "lop": "BK0626",
       "tu_ngay": "10/07/2026",
@@ -1257,6 +1625,148 @@
         {
           "giao_vien": "Nguyễn Việt Lâm",
           "xe": "43A27590",
+          "ca": "",
+          "so_hoc_vien": 3
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26B0102",
+      "lop": "BK0126-L1",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Nguyễn Đình Ánh",
+          "xe": "43A34074",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Huỳnh Quốc Bảo",
+          "xe": "43A29261",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Hữu Bin",
+          "xe": "43A29256",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Thành Công",
+          "xe": "43A29211",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Trần Ngô Đông Phương",
+          "xe": "43A29253",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Huỳnh Trường Giang",
+          "xe": "43A29272",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Tạ Minh Thuận",
+          "xe": "43A29330",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Hồ Minh Tin",
+          "xe": "43A29288",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Giao Thanh Tùng",
+          "xe": "43A29282",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Bá Quýnh",
+          "xe": "43A29301",
+          "ca": "Ca 1",
+          "so_hoc_vien": 2
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26B0103",
+      "lop": "BK0126-L2",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Võ Phan Chung",
+          "xe": "43A03136",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Văn Cường",
+          "xe": "43A27590",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lê Văn Đông",
+          "xe": "43A67165",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Lê Huỳnh Đức",
+          "xe": "92A09884",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Đức Ngự",
+          "xe": "43A29259",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Bùi Kiến Quốc",
+          "xe": "43A23681",
+          "ca": "",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Trương Công Sỹ",
+          "xe": "43A27493",
+          "ca": "",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Phạm Tấn Thịnh",
+          "xe": "43A29337",
+          "ca": "",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Võ Thành Trung",
+          "xe": "43A29301",
+          "ca": "Ca 2",
+          "so_hoc_vien": 2
+        },
+        {
+          "giao_vien": "Trần Ngọc Tuấn",
+          "xe": "43A01510",
+          "ca": "",
+          "so_hoc_vien": 3
+        },
+        {
+          "giao_vien": "Lê Trương Lai",
+          "xe": "92A39094",
           "ca": "",
           "so_hoc_vien": 3
         }
@@ -2001,6 +2511,26 @@
       ]
     },
     {
+      "ma_khoa": "48002K26C0001&K26C0002",
+      "lop": "NHCK0126",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Lê Văn Long",
+          "xe": "43C16531",
+          "ca": "",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Lê Ngọc Hòa",
+          "xe": "43C16531",
+          "ca": "",
+          "so_hoc_vien": 6
+        }
+      ]
+    },
+    {
       "ma_khoa": "48002K26C0003",
       "lop": "NHCK0226",
       "tu_ngay": "22/05/2026",
@@ -2153,6 +2683,20 @@
       ]
     },
     {
+      "ma_khoa": "48002K26CE001",
+      "lop": "NHCEK0226,C-CE",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Nguyễn Nam Phương",
+          "xe": "43C16506",
+          "ca": "",
+          "so_hoc_vien": 8
+        }
+      ]
+    },
+    {
       "ma_khoa": "48002K26CE002",
       "lop": "NHCEK0326",
       "tu_ngay": "26/03/2026",
@@ -2239,6 +2783,34 @@
           "xe": "43B19466",
           "ca": "Ca 2",
           "so_hoc_vien": 8
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26D0001&D0002",
+      "lop": "NHDK0126",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Phùng Trần Ngọc",
+          "xe": "43B08917",
+          "ca": "",
+          "so_hoc_vien": 9
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26D0003&48002K26D0004",
+      "lop": "NHDK0226",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Lương Văn Quang",
+          "xe": "43B03663",
+          "ca": "Ca 2",
+          "so_hoc_vien": 4
         }
       ]
     },
