@@ -1,4 +1,4 @@
-"""Panel "Nhập phiếu từ sổ tay" - kế thừa ValidateSheetPanel (chọn file/sheet,
+"""Panel tab "XÁC THỰC & NHẬP PHIẾU" (tên cũ: "Nhập phiếu từ sổ tay") - kế thừa ValidateSheetPanel (chọn file/sheet,
 bảng xem trước, "Xác thực" đối chiếu, bảng lỗi - xem validate_panel.py) và
 THÊM: 4 cột chỉ cần chép nguyên (Mặt hàng/Số lượng/Ghi chú/Phân loại sổ,
 không cần đối chiếu) + nút "Nhập vào hệ thống" để ghi THẲNG các dòng KHÔNG có

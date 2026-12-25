@@ -1,19 +1,25 @@
 """Tab ĐỊNH MỨC XĂNG: mặc định hiện TẤT CẢ giáo viên đang dạy, hoặc chọn/gõ
 1 giáo viên để lọc riêng - hiện danh sách khóa ĐANG DẠY (ô "Khóa" đổi sang
 "Đã đào tạo"/"Tất cả trạng thái" để quyết toán cả khóa đã kết thúc), định mức xăng
-(lít/học viên) của xe từng khóa (tra theo file "BẢNG ĐỊNH MỨC NL.xlsx" đã
-chọn ở nút "Chọn file định mức..." - xem fuel_norm.py), số học viên tính
+(lít/học viên) của xe từng khóa (định mức gốc theo xe + giáo viên ở
+shared_data/dinh_muc_xang.json - xem fuel_norm.py), số học viên tính
 xăng (KHÔNG tính học viên "Bảo lưu"), tổng số lít xăng của từng khóa, số lít
 ĐÃ CẤP thực tế (cộng dồn các phiếu đã ghi ở tab CẤP XĂNG, khớp theo khóa+xe)
 và CÒN LẠI = tổng định mức - đã cấp (tô đỏ nếu âm, tức đã cấp vượt định
 mức) - đúng cột "CÒN LẠI" trước đây phải tự tính tay trên Excel, nay app tự
-tính + luôn cập nhật theo phiếu mới nhất. + tổng cộng toàn bộ các khóa đang
-hiện trong bảng.
+tính + luôn cập nhật theo phiếu mới nhất.
 
 Khóa đã cấp VƯỢT định mức: tô cả dòng màu đỏ nhạt + dòng cảnh báo tổng hợp
 phía trên bảng liệt kê số khóa vượt/tổng số lít vượt; tick "Chỉ hiện khóa
 vượt định mức" để bảng chỉ còn các khóa đó (xử lý nhanh, không phải dò từng
-dòng). Nút "Xuất Excel..." xuất đúng bảng đang hiện.
+dòng). Nút "Xuất Excel..." xuất đúng bảng đang hiện (sau lọc).
+
+SỬA ĐỊNH MỨC: bấm đúp ô "Định mức/HV (lít)" để gõ số mới - CHỈ áp dụng cho
+đúng giáo viên + xe + ca trong KHÓA đó (khóa khác, định mức gốc không đổi),
+lưu vào dinh_muc_override.json và tự đẩy lên GitHub. Xóa trống ô = quay về
+định mức gốc. Ô đã sửa tay tô chữ xanh đậm.
+
+LỌC KIỂU EXCEL: nút ▼ trên từng tiêu đề cột (xem excel_filter.py).
 
 Bấm vào 1 dòng trong bảng -> phía dưới hiện CĂN CỨ tính "Còn lại" (định mức/
 HV lấy từ đâu x số học viên = tổng định mức) + liệt kê TỪNG LẦN cấp xăng
@@ -22,31 +28,32 @@ mã khóa+xe ở tab CẤP XĂNG) - để biết đã cấp gồm những lần 
 mà nói là vượt."""
 from datetime import datetime
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QCompleter,
-    QFileDialog,
     QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from table_expand import add_expand_button
 import attach_files
-import fuel_norm
-from cap_xang_model import contrib_sub_tong
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook
+from cap_xang_model import contrib_sub_tong, tong_override
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
 
 RESULT_COLUMNS = [
     "Giáo viên", "Mã khóa", "Lớp", "Xe", "Thời gian học",
@@ -66,13 +73,17 @@ ALL_TEACHERS_LABEL = "-- Tất cả giáo viên --"
 STATUS_OPTIONS = ["Đang đào tạo", "Đã đào tạo", "Chưa đào tạo", "Tất cả trạng thái"]
 _MAU_DONG_VUOT = QColor("#fde7e7")  # nền cả dòng khi đã cấp vượt định mức
 _MAU_CHU_VUOT = QColor("#b3261e")
+_MAU_SUA_TAY = QColor("#1a56db")  # chữ ô Định mức/HV đã sửa tay cho khóa
+_MAU_O_SUA = QColor("#fffbe6")    # nền ô Định mức/HV (ô sửa được)
+_COL_DINH_MUC = 6
+_COL_CON_LAI = 9
 
 
 def is_vuot(r):
     return r["con_lai"] is not None and r["con_lai"] < 0
 
 
-class _TeacherNameItem(QTableWidgetItem):
+class _TeacherNameItem(SortItem):
     """Ô cột "Giáo viên" - bấm vào tiêu đề cột để sắp xếp theo TÊN (từ cuối
     cùng), không theo HỌ (mặc định QTableWidgetItem sắp theo nguyên chuỗi
     "Họ Tên", tức theo họ)."""
@@ -89,7 +100,7 @@ def _fmt_so(value):
 
 
 class DinhMucXangTab(QWidget):
-    # Vừa đọc file Excel định mức mới -> main.py tự đẩy dinh_muc_xang.json lên GitHub.
+    # Vừa sửa định mức trên bảng -> main.py tự đẩy dinh_muc_override.json lên GitHub.
     du_lieu_da_doi = Signal()
 
     """Tab ĐỊNH MỨC XĂNG: lấy dữ liệu từ DataModel (data.json + dinh_muc_xang.json)."""
@@ -99,76 +110,16 @@ class DinhMucXangTab(QWidget):
         self.model = model
         self._build_ui()
         self._load_filters()
-        self._update_dinh_muc_file_label()
         self._search_by_teacher(ALL_TEACHERS_LABEL)
-
-    def _update_dinh_muc_file_label(self):
-        src = self.model.dinh_muc_source_file
-        self.lbl_dinh_muc_file.setText(
-            f"Đang dùng: {src}" if src else "Chưa chọn file định mức nhiên liệu nào."
-        )
-
-    def _on_pick_dinh_muc_file(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Chọn file định mức nhiên liệu", "", "Excel Files (*.xlsx)"
-        )
-        if not path:
-            return
-        try:
-            fuel_norm.load_and_cache(path)
-        except Exception as exc:
-            QMessageBox.warning(self, "Không đọc được file", str(exc))
-            return
-        self.model.reload()
-        self._update_dinh_muc_file_label()
-        self._search_by_teacher()
-        self.du_lieu_da_doi.emit()
-        QMessageBox.information(
-            self, "Hoàn tất",
-            "Đã đọc xong file định mức - app sẽ tự đẩy lên để máy khác cũng thấy.",
-        )
-
-    def _on_show_history(self):
-        entries = fuel_norm.history_entries()
-        if not entries:
-            QMessageBox.information(self, "Lịch sử định mức", "Chưa áp dụng file định mức nào.")
-            return
-        lines = [
-            f"{i + 1}. {e['applied_at'] or '(không rõ ngày)'} - {e['source_file']} ({len(e['rows'])} xe)"
-            for i, e in enumerate(entries)
-        ]
-        QMessageBox.information(
-            self, "Lịch sử định mức",
-            "Mỗi lần chọn file mới sẽ GHI ĐÈ định mức đang dùng - đây là các "
-            "lần đã áp dụng trước đây (mới nhất trước), chỉ để xem lại:\n\n"
-            + "\n".join(lines),
-        )
 
     def _build_ui(self):
         # Bọc trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ: tab này
-        # xếp chồng khá nhiều khối (file định mức, tra cứu, bảng kết quả,
+        # xếp chồng khá nhiều khối (tra cứu, bảng kết quả,
         # khối chi tiết) phía trên/dưới bảng chính, dễ bị bóp chỉ còn 1-2
         # dòng nếu màn hình không đủ cao - còn đủ chỗ thì vẫn hiện như cũ
         # (table vẫn nhận stretch=1 như thiết kế gốc).
         content = QWidget()
         outer = QVBoxLayout(content)
-
-        file_box = QGroupBox("File định mức nhiên liệu")
-        file_layout = QHBoxLayout(file_box)
-        self.lbl_dinh_muc_file = QLabel("")
-        self.lbl_dinh_muc_file.setWordWrap(True)
-        file_layout.addWidget(self.lbl_dinh_muc_file, 1)
-        btn_pick_dinh_muc = QPushButton("Chọn file định mức...")
-        btn_pick_dinh_muc.clicked.connect(self._on_pick_dinh_muc_file)
-        file_layout.addWidget(btn_pick_dinh_muc)
-        btn_history = QPushButton("Lịch sử định mức...")
-        btn_history.setToolTip(
-            "Chọn file mới sẽ GHI ĐÈ định mức đang dùng - xem lại các lần đã "
-            "áp dụng trước đây (không áp dụng lại được)."
-        )
-        btn_history.clicked.connect(self._on_show_history)
-        file_layout.addWidget(btn_history)
-        outer.addWidget(file_box)
 
         box = QGroupBox("Tra cứu định mức xăng theo giáo viên")
         form_layout = QHBoxLayout(box)
@@ -190,6 +141,10 @@ class DinhMucXangTab(QWidget):
         self.chk_vuot = QCheckBox("Chỉ hiện khóa vượt định mức")
         self.chk_vuot.toggled.connect(lambda _: self._search_by_teacher())
         form_layout.addWidget(self.chk_vuot)
+        self.btn_bo_loc = QPushButton("Bỏ lọc cột")
+        self.btn_bo_loc.setToolTip("Bỏ hết các lọc đang đặt ở nút ▼ trên tiêu đề cột.")
+        self.btn_bo_loc.setEnabled(False)
+        form_layout.addWidget(self.btn_bo_loc)
         self.btn_export = QPushButton("Xuất Excel...")
         self.btn_export.setToolTip("Xuất đúng bảng đang hiện (theo giáo viên/bộ lọc đang chọn) ra file Excel.")
         self.btn_export.clicked.connect(self._on_export)
@@ -209,20 +164,38 @@ class DinhMucXangTab(QWidget):
         self.lbl_vuot.hide()
         outer.addWidget(self.lbl_vuot)
 
+        self.lbl_huong_dan = QLabel(
+            "Bấm đúp ô <b>Định mức/HV (lít)</b> để sửa - chỉ áp dụng cho đúng giáo viên + xe + ca "
+            "của <b>khóa đó</b>, tự lưu và đẩy lên GitHub. Xóa trống ô = quay về định mức gốc. "
+            "Chuột phải vào dòng để đặt làm <b>định mức gốc</b> (áp dụng mọi khóa). "
+            "Nút <b>▼</b> trên tiêu đề cột để lọc như Excel."
+        )
+        self.lbl_huong_dan.setWordWrap(True)
+        self.lbl_huong_dan.setStyleSheet("color: #5b6372;")
+        outer.addWidget(self.lbl_huong_dan)
+
         self.table = QTableWidget()
+        # Lọc kiểu Excel - phải gắn TRƯỚC khi chỉnh header (thay header mới).
+        self.filter = TableFilter(self.table)
+        self.filter.changed.connect(self._on_filter_changed)
+        self.btn_bo_loc.clicked.connect(self.filter.clear_all)
         self.table.setColumnCount(len(RESULT_COLUMNS))
         self.table.setHorizontalHeaderLabels(RESULT_COLUMNS)
-        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setEditTriggers(
+            QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed | QAbstractItemView.AnyKeyPressed
+        )
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.table.setSortingEnabled(True)
         self.table.itemSelectionChanged.connect(self._on_row_selected)
+        self.table.itemChanged.connect(self._on_item_changed)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.table.customContextMenuRequested.connect(self._on_context_menu)
+        self._dang_do_du_lieu = False
         outer.addWidget(self.table, 1)
+        add_expand_button(self.table, "Định mức xăng")
 
-        self.lbl_total = QLabel("")
-        self.lbl_total.setStyleSheet("font-weight: 700; font-size: 12pt; color: #2659c4;")
-        outer.addWidget(self.lbl_total)
 
         self.lbl_missing = QLabel("")
         self.lbl_missing.setWordWrap(True)
@@ -236,13 +209,16 @@ class DinhMucXangTab(QWidget):
         self.lbl_explain.setTextFormat(Qt.TextFormat.RichText)
         detail_layout.addWidget(self.lbl_explain)
         self.tbl_chi_tiet = QTableWidget()
+        self.chi_tiet_filter = TableFilter(self.tbl_chi_tiet)
         self.tbl_chi_tiet.setColumnCount(len(_CHI_TIET_COLUMNS))
         self.tbl_chi_tiet.setHorizontalHeaderLabels(_CHI_TIET_COLUMNS)
         self.tbl_chi_tiet.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_chi_tiet.setAlternatingRowColors(True)
         self.tbl_chi_tiet.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tbl_chi_tiet.setMaximumHeight(220)
+        self.tbl_chi_tiet.setSortingEnabled(True)
         detail_layout.addWidget(self.tbl_chi_tiet)
+        add_expand_button(self.tbl_chi_tiet, "Chi tiết từng lần cấp")
         outer.addWidget(detail_box)
 
         scroll = QScrollArea()
@@ -273,7 +249,6 @@ class DinhMucXangTab(QWidget):
         có) - main.py gọi sau mỗi lần tự đồng bộ từ GitHub."""
         teacher_text = self.cbo_teacher.currentText().strip()
         self._load_filters()
-        self._update_dinh_muc_file_label()
         if teacher_text and teacher_text != ALL_TEACHERS_LABEL:
             idx = self.cbo_teacher.findText(teacher_text)
             if idx >= 0:
@@ -282,7 +257,7 @@ class DinhMucXangTab(QWidget):
                 self.cbo_teacher.blockSignals(False)
         self._search_by_teacher(teacher_text or ALL_TEACHERS_LABEL)
 
-    def _search_by_teacher(self, name=None):
+    def _search_by_teacher(self, name=None, keep=None):
         if name is None:
             name = self.cbo_teacher.currentText()
         name = name.strip()
@@ -310,7 +285,7 @@ class DinhMucXangTab(QWidget):
         if self.chk_vuot.isChecked():
             rows = vuot
             summary += f" - đang chỉ hiện {len(rows)} khóa vượt định mức"
-        self._show_rows(rows, summary)
+        self._show_rows(rows, summary, keep=keep)
 
     def _update_vuot_banner(self, vuot):
         if not vuot:
@@ -327,63 +302,222 @@ class DinhMucXangTab(QWidget):
         )
         self.lbl_vuot.show()
 
-    def _show_rows(self, rows, summary_text):
+    def _show_rows(self, rows, summary_text, keep=None):
+        """Đổ `rows` vào bảng (giữ cách sắp xếp + lọc cột đang chọn). keep =
+        (giao_vien, ma_khoa, xe, ca) của dòng cần chọn lại sau khi đổ (vd
+        vừa sửa định mức dòng đó)."""
         self._current_rows = rows
+        self._dang_do_du_lieu = True
+        self.table.blockSignals(True)
         self.table.setSortingEnabled(False)
+        self.table.clearSelection()
         self.table.setRowCount(len(rows))
         for row_idx, r in enumerate(rows):
             thoi_gian = f"{r['tu_ngay']} → {r['den_ngay']}"
             values = [
-                r["giao_vien"],
-                r["ma_khoa"],
-                r["lop"],
-                f"{r['xe']} ({r['ca']})" if r.get("ca") else r["xe"],
-                thoi_gian,
-                str(r["so_hoc_vien"]),
-                _fmt_so(r["dinh_muc"]),
-                _fmt_so(r["tong"]),
-                _fmt_so(r["da_cap"]),
-                _fmt_so(r["con_lai"]),
+                (r["giao_vien"], None),
+                (r["ma_khoa"], r["ma_khoa"].lower()),
+                (r["lop"], (r["lop"] or "").lower()),
+                (f"{r['xe']} ({r['ca']})" if r.get("ca") else r["xe"], None),
+                (thoi_gian, _ngay_sort_key(r["tu_ngay"])),
+                (str(r["so_hoc_vien"]), float(r["so_hoc_vien"] or 0)),
+                (_fmt_so(r["dinh_muc"]), _so_sort_key(r["dinh_muc"])),
+                (_fmt_so(r["tong"]), _so_sort_key(r["tong"])),
+                (_fmt_so(r["da_cap"]), _so_sort_key(r["da_cap"])),
+                (_fmt_so(r["con_lai"]), _so_sort_key(r["con_lai"])),
             ]
             vuot = is_vuot(r)
-            for col, val in enumerate(values):
-                item = _TeacherNameItem(val) if col == 0 else QTableWidgetItem(val)
+            for col, (val, sort_key) in enumerate(values):
+                item = _TeacherNameItem(val) if col == 0 else SortItem(val)
+                if sort_key is not None:
+                    item.setData(SORT_ROLE, sort_key)
                 if col == 0:
                     item.setData(Qt.ItemDataRole.UserRole, r)
                 if col >= 5:
                     item.setTextAlignment(Qt.AlignCenter)
+                if col == _COL_DINH_MUC:
+                    self._style_dinh_muc_item(item, r)
+                else:
+                    item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                 if vuot:
                     item.setBackground(_MAU_DONG_VUOT)
-                    if col == 9:
+                    if col == _COL_CON_LAI:
                         item.setForeground(_MAU_CHU_VUOT)
                 self.table.setItem(row_idx, col, item)
-        self.table.setSortingEnabled(True)
+        self.table.setSortingEnabled(True)  # Qt tự sắp lại theo cột/chiều đang chọn
+        self.table.blockSignals(False)
+        self._dang_do_du_lieu = False
         self.lbl_summary.setText(summary_text)
-        if rows:
-            self.table.selectRow(0)
+        self.filter.apply()  # -> _on_filter_changed: tính lại tổng các dòng đang hiện
+
+        target = self._row_of(keep) if keep else None
+        if target is None:
+            visible = self.filter.visible_rows()
+            target = visible[0] if visible else None
+        if target is not None:
+            self.table.selectRow(target)
+            self.table.scrollToItem(self.table.item(target, 0))
         self._on_row_selected()
 
-        # dedup trước khi cộng - 1 xe dùng chung nhiều ca sẽ có nhiều dòng
-        # cùng tong/da_cap/con_lai (xem fuel_rows_for_teacher), cộng thẳng
-        # theo dòng sẽ cộng trùng chiếc xe đó.
+    def _style_dinh_muc_item(self, item, r):
+        item.setFlags(item.flags() | Qt.ItemIsEditable)
+        item.setBackground(_MAU_O_SUA)
+        goc = _fmt_so(r.get("dinh_muc_goc"))
+        if r.get("matched_by") == "sua_tay":
+            font = QFont(item.font())
+            font.setBold(True)
+            item.setFont(font)
+            item.setForeground(_MAU_SUA_TAY)
+            item.setToolTip(
+                f"Đã sửa tay cho riêng khóa {r['ma_khoa']} (gốc: {goc} lít/HV). "
+                "Bấm đúp để sửa, xóa trống để quay về định mức gốc."
+            )
+        else:
+            item.setToolTip("Bấm đúp để sửa định mức/HV cho riêng khóa này.")
+
+    @staticmethod
+    def _row_key(r):
+        return (r["giao_vien"], r["ma_khoa"], r["xe"], r.get("ca", ""))
+
+    def _row_of(self, key):
+        for i in range(self.table.rowCount()):
+            it = self.table.item(i, 0)
+            r = it.data(Qt.ItemDataRole.UserRole) if it else None
+            if r and self._row_key(r) == key and not self.table.isRowHidden(i):
+                return i
+        return None
+
+    def _visible_row_data(self):
+        """Dữ liệu các dòng ĐANG HIỆN (qua lọc cột), đúng thứ tự đang sắp."""
+        out = []
+        for i in self.filter.visible_rows():
+            it = self.table.item(i, 0)
+            if it is not None:
+                out.append(it.data(Qt.ItemDataRole.UserRole))
+        return out
+
+    def _on_filter_changed(self):
+        self.btn_bo_loc.setEnabled(self.filter.is_active())
+        rows = self._visible_row_data()
+        # dedup - 1 xe dùng chung nhiều ca có nhiều dòng (xem
+        # fuel_rows_for_teacher), không liệt kê trùng chiếc xe đó.
         unique_rows = self.model.dedup_by_khoa_xe(rows)
-        tong_cong = sum(r["tong"] for r in unique_rows if r["tong"] is not None)
-        tong_da_cap = sum(r["da_cap"] for r in unique_rows)
-        tong_con_lai = sum(r["con_lai"] for r in unique_rows if r["con_lai"] is not None)
-        self.lbl_total.setText(
-            f"Tổng cộng: {_fmt_so(tong_cong)} lít xăng ({len(unique_rows)} khóa/xe, {len(rows)} dòng) - "
-            f"đã cấp {_fmt_so(tong_da_cap)} lít - còn lại {_fmt_so(tong_con_lai)} lít"
-        )
 
         thieu = [r for r in unique_rows if r["tong"] is None]
         if thieu:
             ds = ", ".join(f"{r['xe']} ({r['ma_khoa']})" for r in thieu)
             self.lbl_missing.setText(
-                f"Chưa tra được định mức cho {len(thieu)} xe/khóa - cần bổ sung vào "
-                f"file định mức nhiên liệu (nút \"Chọn file định mức...\" ở trên): {ds}"
+                f"Chưa có định mức cho {len(thieu)} xe/khóa - bấm đúp ô \"Định mức/HV\" của "
+                f"dòng đó để nhập: {ds}"
             )
         else:
             self.lbl_missing.setText("")
+
+    # ---------------- sửa định mức trên bảng ----------------
+    def _on_item_changed(self, item):
+        if self._dang_do_du_lieu or item.column() != _COL_DINH_MUC:
+            return
+        head = self.table.item(item.row(), 0)
+        r = head.data(Qt.ItemDataRole.UserRole) if head else None
+        if r is None:
+            return
+        text = item.text().strip().replace(",", ".")
+        ca = r.get("ca", "")
+        keep = self._row_key(r)
+        if text in ("", "—"):
+            if r.get("matched_by") != "sua_tay":
+                self._render_later(keep)  # ô gốc bị xóa trống - chỉ vẽ lại số cũ
+                return
+            self.model.clear_dinh_muc_override(r["ma_khoa"], r["xe"], r["giao_vien"], ca)
+        else:
+            try:
+                moi = float(text)
+                if moi < 0:
+                    raise ValueError
+            except ValueError:
+                QMessageBox.warning(
+                    self, "Số không hợp lệ",
+                    f"'{item.text()}' không phải số lít hợp lệ (vd 105 hoặc 106.5).",
+                )
+                self._render_later(keep)
+                return
+            if r["dinh_muc"] is not None and abs(moi - r["dinh_muc"]) < 1e-9:
+                self._render_later(keep)  # không đổi gì
+                return
+            goc = r.get("dinh_muc_goc")
+            if goc is not None and abs(moi - goc) < 1e-9:
+                # Gõ lại đúng số gốc = bỏ sửa tay (không lưu 1 bản trùng gốc).
+                self.model.clear_dinh_muc_override(r["ma_khoa"], r["xe"], r["giao_vien"], ca)
+            elif goc is None:
+                # Cặp xe + giáo viên CHƯA có định mức gốc - thường là xe/giáo
+                # viên mới: hỏi lưu làm gốc luôn (khỏi nhập lại cho mỗi khóa sau).
+                chon = self._hoi_pham_vi_dinh_muc(r, moi)
+                if chon is None:
+                    self._render_later(keep)
+                    return
+                if chon == "goc":
+                    self.model.set_dinh_muc_goc(r["xe"], r["giao_vien"], moi)
+                    self.model.clear_dinh_muc_override(r["ma_khoa"], r["xe"], r["giao_vien"], ca)
+                else:
+                    self.model.set_dinh_muc_hv_override(r["ma_khoa"], r["xe"], r["giao_vien"], ca, moi)
+            else:
+                self.model.set_dinh_muc_hv_override(r["ma_khoa"], r["xe"], r["giao_vien"], ca, moi)
+        self._render_later(keep)
+        self.du_lieu_da_doi.emit()  # main.py tự đẩy lên GitHub
+
+    def _hoi_pham_vi_dinh_muc(self, r, moi):
+        """Trả về "goc" | "khoa" | None (hủy)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Lưu định mức")
+        box.setText(
+            f"Xe {r['xe']} + giáo viên {r['giao_vien']} chưa có định mức gốc.\n\n"
+            f"Lưu {_fmt_so(moi)} lít/HV làm ĐỊNH MỨC GỐC (áp dụng cho mọi khóa của "
+            f"xe + giáo viên này), hay chỉ cho riêng khóa {r['ma_khoa']}?"
+        )
+        btn_goc = box.addButton("Làm định mức gốc", QMessageBox.ButtonRole.AcceptRole)
+        btn_khoa = box.addButton("Chỉ khóa này", QMessageBox.ButtonRole.ActionRole)
+        box.addButton("Hủy", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(btn_goc)
+        box.exec()
+        if box.clickedButton() is btn_goc:
+            return "goc"
+        if box.clickedButton() is btn_khoa:
+            return "khoa"
+        return None
+
+    def _on_context_menu(self, pos):
+        item = self.table.itemAt(pos)
+        head = self.table.item(item.row(), 0) if item is not None else None
+        r = head.data(Qt.ItemDataRole.UserRole) if head else None
+        if r is None or r.get("dinh_muc") is None:
+            return
+        moi, goc = r["dinh_muc"], r.get("dinh_muc_goc")
+        menu = QMenu(self)
+        act = menu.addAction(
+            f"Đặt {_fmt_so(moi)} lít/HV làm định mức gốc cho xe {r['xe']} + {r['giao_vien']} (mọi khóa)"
+        )
+        act.setEnabled(goc is None or abs(moi - goc) > 1e-9)
+        if menu.exec(self.table.viewport().mapToGlobal(pos)) is not act:
+            return
+        hoi = QMessageBox.question(
+            self, "Đặt định mức gốc",
+            f"Định mức gốc của xe {r['xe']} + giáo viên {r['giao_vien']}: "
+            f"{_fmt_so(goc) if goc is not None else 'chưa có'} → {_fmt_so(moi)} lít/HV.\n\n"
+            "Áp dụng cho MỌI khóa của xe + giáo viên này (trừ khóa đã sửa tay riêng). Tiếp tục?",
+        )
+        if hoi != QMessageBox.StandardButton.Yes:
+            return
+        self.model.set_dinh_muc_goc(r["xe"], r["giao_vien"], moi)
+        # Khóa đang chọn giờ bằng đúng gốc - bỏ bản sửa tay trùng.
+        self.model.clear_dinh_muc_override(r["ma_khoa"], r["xe"], r["giao_vien"], r.get("ca", ""))
+        self._render_later(self._row_key(r))
+        self.du_lieu_da_doi.emit()
+
+    def _render_later(self, keep):
+        # Không đổ lại bảng NGAY trong lúc Qt đang xử lý ô vừa sửa (itemChanged)
+        # - hoãn tới vòng lặp sự kiện kế tiếp cho an toàn.
+        QTimer.singleShot(0, lambda: self._search_by_teacher(keep=keep))
 
     # ---------------- chi tiết dòng đang chọn ----------------
     def _on_row_selected(self):
@@ -393,42 +527,46 @@ class DinhMucXangTab(QWidget):
             self.lbl_explain.setText(
                 "Chọn 1 dòng ở bảng trên để xem căn cứ tính \"Còn lại\" và chi tiết từng lần cấp."
             )
-            self.tbl_chi_tiet.setRowCount(0)
+            self._fill_chi_tiet([])
             return
 
         contribs = r.get("contribs") or [{
             "giao_vien": r["giao_vien"], "ca": r.get("ca", ""),
             "so_hoc_vien": r["so_hoc_vien"], "dinh_muc": r["dinh_muc"], "matched_by": r["matched_by"],
-            "override": r.get("override"),
+            "dinh_muc_goc": r.get("dinh_muc_goc"), "override": r.get("override"),
         }]
 
         def _dong_contrib(c):
-            if c.get("override"):
+            if tong_override(c) is not None:
                 ov = c["override"]
                 ghi_chu = f" - lý do: {ov['ghi_chu']}" if ov.get("ghi_chu") else ""
                 return f"{c['giao_vien']} ({c.get('ca') or '?'}): <b>{_fmt_so(ov['tong_lit'])} lít (ĐÃ SỬA TAY{ghi_chu})</b>"
             if c["dinh_muc"] is None:
-                return f"{c['giao_vien']} ({c.get('ca') or '?'}): chưa tra được định mức"
+                return f"{c['giao_vien']} ({c.get('ca') or '?'}): chưa có định mức"
+            sua = (
+                f" <b>(sửa tay cho khóa này, gốc {_fmt_so(c.get('dinh_muc_goc'))})</b>"
+                if c.get("matched_by") == "sua_tay" else ""
+            )
             return (
-                f"{c['giao_vien']} ({c.get('ca') or '?'}): {_fmt_so(c['dinh_muc'])} lít/HV × "
+                f"{c['giao_vien']} ({c.get('ca') or '?'}): {_fmt_so(c['dinh_muc'])} lít/HV{sua} × "
                 f"{c['so_hoc_vien']} HV = {_fmt_so(contrib_sub_tong(c))} lít"
             )
 
         if r["tong"] is None:
             thieu_ai = ", ".join(c["giao_vien"] or "?" for c in contribs if contrib_sub_tong(c) is None)
             can_cu = (
-                f"Chưa tra được định mức cho: <b>{thieu_ai}</b> (xe {r['xe']}, chưa có trong file định "
-                "mức nhiên liệu, cũng chưa sửa tay) - không tính được tổng định mức để so sánh."
+                f"Chưa có định mức cho: <b>{thieu_ai}</b> (xe {r['xe']} chưa có định mức gốc, cũng "
+                "chưa sửa tay) - bấm đúp ô \"Định mức/HV\" để nhập cho khóa này."
             )
         elif len(contribs) == 1:
             c = contribs[0]
-            if c.get("override"):
+            if tong_override(c) is not None:
                 can_cu = f"{_dong_contrib(c)} cho khóa {r['ma_khoa']} - xe {r['xe']}."
             else:
                 theo = {
-                    "khoa": "nhập riêng cho khóa này ở tab KHÓA HỌC",
-                    "xe+gv": "tra theo xe này + đúng giáo viên này trong file định mức",
-                }.get(c["matched_by"], "tra theo chỉ riêng xe này trong file định mức (chưa có định mức ghi riêng cho giáo viên này)")
+                    "sua_tay": f"đã SỬA TAY cho riêng khóa này - gốc {_fmt_so(c.get('dinh_muc_goc'))} lít/HV",
+                    "xe+gv": "định mức gốc theo xe này + đúng giáo viên này",
+                }.get(c["matched_by"], "định mức gốc theo chỉ riêng xe này (chưa có định mức ghi riêng cho giáo viên này)")
                 can_cu = (
                     f"Định mức <b>{_fmt_so(c['dinh_muc'])} lít/học viên</b> ({theo}) "
                     f"× <b>{c['so_hoc_vien']} học viên</b> tính xăng (không tính học viên \"Bảo lưu\") "
@@ -458,28 +596,39 @@ class DinhMucXangTab(QWidget):
         self.lbl_explain.setText(can_cu)
 
         phieu = self.model.phieu_for_khoa_xe(r["ma_khoa"], r["xe"])
-        self.tbl_chi_tiet.setRowCount(len(phieu))
-        for row_idx, p in enumerate(phieu):
-            so_luong_display = p.get("so_luong_text") or _fmt_so(p.get("so_luong"))
-            values = [
-                p.get("ngay_cap", ""), p.get("so_phieu", ""), p.get("mat_hang", ""),
-                so_luong_display, p.get("phan_loai_so", ""), p.get("ghi_chu", ""),
-            ]
-            for col, val in enumerate(values):
-                self.tbl_chi_tiet.setItem(row_idx, col, QTableWidgetItem(val))
+        self._fill_chi_tiet(phieu)
         if not phieu:
             self.lbl_explain.setText(
                 self.lbl_explain.text() + "<br><i>Chưa có phiếu cấp xăng nào khớp mã khóa + biển số này.</i>"
             )
 
+    def _fill_chi_tiet(self, phieu):
+        self.tbl_chi_tiet.setSortingEnabled(False)
+        self.tbl_chi_tiet.setRowCount(len(phieu))
+        for row_idx, p in enumerate(phieu):
+            so_luong_display = p.get("so_luong_text") or _fmt_so(p.get("so_luong"))
+            values = [
+                (p.get("ngay_cap", ""), date_sort_key(p.get("ngay_cap", ""))),
+                (p.get("so_phieu", ""), None), (p.get("mat_hang", ""), None),
+                (so_luong_display, num_sort_key(p.get("so_luong"))),
+                (p.get("phan_loai_so", ""), None), (p.get("ghi_chu", ""), None),
+            ]
+            for col, (val, key) in enumerate(values):
+                item = SortItem(val)
+                if key is not None:
+                    item.setData(SORT_ROLE, key)
+                self.tbl_chi_tiet.setItem(row_idx, col, item)
+        self.tbl_chi_tiet.setSortingEnabled(True)
+        self.chi_tiet_filter.apply()
+
     # ---------------- xuất Excel ----------------
     def _on_export(self):
-        rows = getattr(self, "_current_rows", [])
+        rows = self._visible_row_data()
         if not rows:
             QMessageBox.information(self, "Không có dữ liệu", "Bảng đang trống, không có gì để xuất.")
             return
         default_name = f"DinhMucXang_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất Excel", default_name, "Excel Files (*.xlsx)")
+        path = ask_report_path(self, "Xuất Excel", default_name)
         if not path:
             return
         try:
@@ -493,6 +642,18 @@ class DinhMucXangTab(QWidget):
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
         QMessageBox.information(self, "Hoàn tất", f"Đã xuất {len(rows)} khóa ra:\n{path}\n\n{GHI_CHU_TO_DO}")
+
+
+def _so_sort_key(v):
+    # "—" (chưa có số) xếp đầu khi tăng dần.
+    return float(v) if v is not None else float("-inf")
+
+
+def _ngay_sort_key(text):
+    try:
+        return datetime.strptime(text or "", "%d/%m/%Y").strftime("%Y%m%d")
+    except ValueError:
+        return ""
 
 
 def dinh_muc_export_row(r):

@@ -1,6 +1,6 @@
 """Đọc docs/cap_xang_data.json (xuất bởi quanlygiaovien/publish_data.py,
 đồng bộ qua git - KHÔNG đọc Excel/XML trực tiếp nữa, xem dữ liệu.md ở
-quanlygiaovien/) + dinh_muc_xang.json (cache định mức nhiên liệu, xem
+quanlygiaovien/) + dinh_muc_xang.json (định mức gốc theo xe + giáo viên, xem
 fuel_norm.py) + dinh_muc_override.json (định mức SỬA TAY theo từng khóa/xe,
 xem dinh_muc_override_store.py) - cung cấp các hàm tra cứu cho 3 tab CẤP
 XĂNG/ĐỊNH MỨC XĂNG/TỔNG HỢP CẤP XĂNG."""
@@ -12,7 +12,6 @@ import attach_files
 import cap_xang_store
 import dinh_muc_override_store
 import fuel_norm
-import khoa_hoc_store
 
 
 def _parse_date(text):
@@ -29,12 +28,22 @@ def _fmt_g(value):
     return f"{value:g}" if value is not None else "—"
 
 
+def tong_override(c):
+    """Tổng số lít SỬA TAY cố định (nút "Sửa định mức..." tab CẤP XĂNG) của 1
+    ca/giáo viên, None nếu không có. Override kiểu "dinh_muc" (sửa ô Định
+    mức/HV) KHÔNG tính ở đây - nó đã thay thẳng vào c["dinh_muc"]."""
+    ov = c.get("override") or {}
+    return ov.get("tong_lit")
+
+
 def contrib_sub_tong(c):
     """Lít của riêng 1 ca/giáo viên đóng góp vào tổng định mức xe đó - dùng
-    số đã SỬA TAY (override) nếu có, không thì tính dinh_muc x so_hoc_vien
-    (None nếu chưa tra được định mức VÀ cũng chưa sửa tay)."""
-    if c.get("override"):
-        return c["override"]["tong_lit"]
+    tổng SỬA TAY cố định nếu có, không thì dinh_muc x so_hoc_vien (dinh_muc
+    đã là số sửa tay theo khóa nếu có - xem _allowance_breakdown) - None nếu
+    chưa có định mức nào."""
+    tong = tong_override(c)
+    if tong is not None:
+        return tong
     return c["dinh_muc"] * c["so_hoc_vien"] if c["dinh_muc"] is not None else None
 
 
@@ -50,20 +59,21 @@ def format_allowance_tooltip(info):
         return f"Chưa tra được định mức cho: {thieu} - chưa tính được tổng định mức của xe này."
     if len(contribs) == 1:
         c = contribs[0]
-        if c.get("override"):
+        if tong_override(c) is not None:
             ov = c["override"]
             ghi_chu = f" - lý do: {ov['ghi_chu']}" if ov.get("ghi_chu") else ""
             return (
                 f"Định mức đã SỬA TAY = {_fmt_g(ov['tong_lit'])} lít{ghi_chu} - sửa lúc "
                 f"{ov['updated_at']}; đã cấp {_fmt_g(info['da_cap'])} lít."
             )
+        sua = " (sửa tay cho khóa này)" if c.get("matched_by") == "sua_tay" else ""
         return (
-            f"Định mức {_fmt_g(c['dinh_muc'])} lít/HV x {c['so_hoc_vien']} HV = {_fmt_g(info['tong'])} lít; "
+            f"Định mức {_fmt_g(c['dinh_muc'])} lít/HV{sua} x {c['so_hoc_vien']} HV = {_fmt_g(info['tong'])} lít; "
             f"đã cấp {_fmt_g(info['da_cap'])} lít."
         )
     chi_tiet = "; ".join(
-        (f"{c['giao_vien']} ({c['ca'] or '?'}): {_fmt_g(c['override']['tong_lit'])} lít (đã sửa tay)"
-         if c.get("override") else
+        (f"{c['giao_vien']} ({c['ca'] or '?'}): {_fmt_g(tong_override(c))} lít (đã sửa tay)"
+         if tong_override(c) is not None else
          f"{c['giao_vien']} ({c['ca'] or '?'}): {_fmt_g(c['dinh_muc'])} lít/HV x {c['so_hoc_vien']} HV = "
          f"{_fmt_g(contrib_sub_tong(c))} lít")
         for c in contribs
@@ -89,29 +99,10 @@ class CapXangModel:
         self.generated_at = raw.get("generated_at", "")
         self.courses = raw.get("courses", [])
         self.all_teacher_names = set(raw.get("teachers", []))
-        # Khóa thêm tay (tab KHÓA HỌC) trùng mã với khóa chính thức thì BỎ -
-        # app quản lý giáo viên đã có khóa đó, số học viên/phân công chính
-        # thức đáng tin hơn (tab KHÓA HỌC báo để người dùng biết mà xóa).
-        official = {c["ma_khoa"] for c in self.courses}
-        official_by_lop = {c.get("lop", "").replace(" ", "").upper(): c["ma_khoa"] for c in self.courses}
-        self.khoa_them_tay_bi_trung = []
-        # Khóa thêm tạm (mã khóa chưa biết, vd dùng mã lớp) mà app quản lý
-        # giáo viên đã xuất ra với mã thật -> 2 khóa cùng lớp, phải đổi mã
-        # khóa thêm tay về mã thật (tab KHÓA HỌC tự chuyển phiếu theo).
-        self.khoa_them_tay_trung_lop = []
-        for c in khoa_hoc_store.load()["courses"]:
-            if c["ma_khoa"] in official:
-                self.khoa_them_tay_bi_trung.append(c["ma_khoa"])
-                continue
-            self.courses.append({**c, "them_tay": True})
-            ma_that = official_by_lop.get(c.get("lop", "").replace(" ", "").upper())
-            if ma_that:
-                self.khoa_them_tay_trung_lop.append((c["ma_khoa"], ma_that, c.get("lop", "")))
+        # Khóa học CHỈ lấy từ app quản lý giáo viên (không còn khóa thêm tay).
 
-        dinh_muc_cache = fuel_norm.load_cache()
-        self.dinh_muc_source_file = dinh_muc_cache.get("source_file", "")
         self.dinh_muc_by_plate, self.dinh_muc_by_plate_teacher = fuel_norm.build_lookup(
-            dinh_muc_cache.get("rows", [])
+            fuel_norm.load_rows()
         )
         self._build_assignment_index()
 
@@ -140,7 +131,7 @@ class CapXangModel:
 
     def is_known_course_or_lop(self, value):
         """value có thể là mã khóa (vd "48002K262024") hoặc mã lớp (vd
-        "BK0726") - dùng cho tab XÁC THỰC EXCEL (file thô không phải lúc nào
+        "BK0726") - dùng cho tab XÁC THỰC DỮ LIỆU (file thô không phải lúc nào
         cũng ghi đúng mã khóa đầy đủ, có khi chỉ ghi mã lớp)."""
         return value in self._courses_by_code or value in self._courses_by_lop
 
@@ -386,10 +377,9 @@ class CapXangModel:
         return None, None
 
     def dinh_muc_of_group(self, group):
-        """Định mức nhập thẳng trên khóa (tab KHÓA HỌC) thắng file Excel định
-        mức - người dùng nhập riêng cho khóa đó nên sát thực tế hơn."""
-        if group.get("dinh_muc") is not None:
-            return float(group["dinh_muc"]), "khoa"
+        """Định mức GỐC (lít/HV) của 1 nhóm giáo viên/xe trong khóa - tra theo
+        xe + giáo viên ở dinh_muc_xang.json (chưa tính sửa tay theo khóa - xem
+        _allowance_breakdown)."""
         return self.lookup_dinh_muc(group.get("xe", ""), group.get("giao_vien", ""))
 
     def _da_cap_by_khoa_xe(self):
@@ -429,6 +419,9 @@ class CapXangModel:
         override - để tab hiện "(gốc: X lít)"), "da_cap", "con_lai",
         "ma_khoa"/"lop"/"xe"/"tu_ngay"/"den_ngay" (của khóa)}."""
         da_cap_map = self._da_cap_by_khoa_xe()
+        # Đọc file override 1 LẦN cho cả lượt tính (trước đây đọc lại file cho
+        # từng nhóm giáo viên/xe).
+        overrides = dinh_muc_override_store.load()["overrides"]
         result = {}
         for c in self.courses:
             if statuses is not None and self.status_of(c) not in statuses:
@@ -437,21 +430,25 @@ class CapXangModel:
             for g in c.get("groups", []):
                 xe = g.get("xe", "")
                 giao_vien = g.get("giao_vien", "")
-                dinh_muc, matched_by = self.dinh_muc_of_group(g)
+                dinh_muc_goc, matched_by = self.dinh_muc_of_group(g)
+                # Định mức SỬA TAY riêng của (khóa, xe, giáo viên) này (nếu
+                # có) - xem dinh_muc_override_store.py. Có GIÁO VIÊN trong key
+                # vì 1 xe có thể dùng chung nhiều giáo viên/ca trong cùng
+                # khóa, mỗi người sửa riêng phần của mình.
+                override = dinh_muc_override_store.find(overrides, c["ma_khoa"], xe, giao_vien, g.get("ca", ""))
+                dinh_muc = dinh_muc_goc
+                if override and override.get("dinh_muc") is not None:
+                    dinh_muc, matched_by = override["dinh_muc"], "sua_tay"
                 by_xe.setdefault(xe, []).append({
                     "giao_vien": giao_vien, "ca": g.get("ca", ""),
                     "so_hoc_vien": g.get("so_hoc_vien", 0),
-                    "dinh_muc": dinh_muc, "matched_by": matched_by,
-                    # Định mức SỬA TAY riêng của (khóa, xe, giáo viên) này
-                    # (nếu có) - xem dinh_muc_override_store.py. Có GIÁO VIÊN
-                    # trong key vì 1 xe có thể dùng chung nhiều giáo viên/ca
-                    # trong cùng khóa, mỗi người sửa riêng phần của mình.
-                    "override": dinh_muc_override_store.get_override(c["ma_khoa"], xe, giao_vien),
+                    "dinh_muc": dinh_muc, "dinh_muc_goc": dinh_muc_goc,
+                    "matched_by": matched_by, "override": override,
                 })
             for xe, contribs in by_xe.items():
                 tong_goc = (
-                    None if any(x["dinh_muc"] is None for x in contribs)
-                    else sum(x["dinh_muc"] * x["so_hoc_vien"] for x in contribs)
+                    None if any(x["dinh_muc_goc"] is None for x in contribs)
+                    else sum(x["dinh_muc_goc"] * x["so_hoc_vien"] for x in contribs)
                 )
                 sub_tongs = [contrib_sub_tong(x) for x in contribs]
                 tong = None if any(s is None for s in sub_tongs) else sum(sub_tongs)
@@ -481,17 +478,29 @@ class CapXangModel:
 
     def set_dinh_muc_override(self, ma_khoa, xe, giao_vien, tong_lit, ghi_chu=""):
         """Sửa tay "Tổng định mức" (lít) của riêng phần (khóa, xe, giáo viên)
-        này - ghi đè số tính từ file Excel định mức (chỉ mang tính tham
-        khảo), KHÔNG ảnh hưởng tới phần của giáo viên khác nếu xe dùng chung
+        này - ghi đè số tính từ định mức gốc (dinh_muc_xang.json), KHÔNG ảnh hưởng tới phần của giáo viên khác nếu xe dùng chung
         nhiều người - xem dinh_muc_override_store.py. Đọc tươi mới mỗi lần
         _allowance_breakdown() chạy nên không cần reload() lại model sau khi
         gọi."""
         dinh_muc_override_store.set_override(ma_khoa, xe, giao_vien, tong_lit, ghi_chu)
 
-    def clear_dinh_muc_override(self, ma_khoa, xe, giao_vien):
-        """Bỏ định mức đã sửa tay của riêng phần (khóa, xe, giáo viên) này,
-        quay lại dùng số tính từ file Excel định mức."""
-        dinh_muc_override_store.clear_override(ma_khoa, xe, giao_vien)
+    def set_dinh_muc_hv_override(self, ma_khoa, xe, giao_vien, ca, dinh_muc, ghi_chu=""):
+        """Sửa định mức LÍT/HỌC VIÊN của riêng phần (khóa, xe, giáo viên, ca)
+        này (ô "Định mức/HV" tab ĐỊNH MỨC XĂNG) - khóa khác không đổi."""
+        dinh_muc_override_store.set_dinh_muc_hv(ma_khoa, xe, giao_vien, dinh_muc, ghi_chu, ca)
+
+    def set_dinh_muc_goc(self, xe, giao_vien, dinh_muc):
+        """Ghi định mức GỐC (lít/HV) cho cặp (xe, giáo viên) - áp dụng mọi
+        khóa chưa sửa tay riêng (xem fuel_norm.set_base) - rồi nạp lại bảng tra."""
+        fuel_norm.set_base(xe, giao_vien, dinh_muc)
+        self.dinh_muc_by_plate, self.dinh_muc_by_plate_teacher = fuel_norm.build_lookup(
+            fuel_norm.load_rows()
+        )
+
+    def clear_dinh_muc_override(self, ma_khoa, xe, giao_vien, ca=None):
+        """Bỏ định mức đã sửa tay của phần (khóa, xe, giáo viên) này - ca=None
+        bỏ hết, có ca thì chỉ bỏ riêng ca đó - quay lại định mức gốc."""
+        dinh_muc_override_store.clear_override(ma_khoa, xe, giao_vien, ca)
 
     def allowances_for_teacher(self, name):
         """Định mức/đã cấp/còn lại cho TỪNG khóa+xe giáo viên `name` từng được
@@ -550,7 +559,15 @@ class CapXangModel:
                     continue
                 xe = g.get("xe", "")
                 info = breakdown[(c["ma_khoa"], xe)]
-                dinh_muc, matched_by = self.dinh_muc_of_group(g)
+                # Phần của CHÍNH giáo viên/ca này (đã tính sửa tay theo khóa).
+                mine = next(
+                    (x for x in info["contribs"]
+                     if x["giao_vien"] == giao_vien and x["ca"] == g.get("ca", "")),
+                    None,
+                ) or self.contrib_for(info, giao_vien) or {}
+                dinh_muc_goc, matched_by = self.dinh_muc_of_group(g)
+                dinh_muc = mine.get("dinh_muc", dinh_muc_goc)
+                matched_by = mine.get("matched_by", matched_by)
                 rows.append({
                     "giao_vien": giao_vien,
                     "ma_khoa": c["ma_khoa"],
@@ -559,12 +576,13 @@ class CapXangModel:
                     "ca": g.get("ca", ""),
                     "so_hoc_vien": g.get("so_hoc_vien", 0),
                     "dinh_muc": dinh_muc,
+                    "dinh_muc_goc": dinh_muc_goc,
                     "matched_by": matched_by,
                     "tong": info["tong"],
                     "tong_goc": info["tong_goc"],
                     # Override riêng của CHÍNH giáo viên này (không phải của
                     # cả xe - xem CapXangModel.contrib_for/_allowance_breakdown).
-                    "override": (self.contrib_for(info, giao_vien) or {}).get("override"),
+                    "override": mine.get("override"),
                     "da_cap": info["da_cap"],
                     "con_lai": info["con_lai"],
                     "contribs": info["contribs"],

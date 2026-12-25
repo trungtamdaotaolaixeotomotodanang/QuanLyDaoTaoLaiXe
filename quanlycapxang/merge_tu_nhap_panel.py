@@ -31,6 +31,7 @@ import excel_validate
 import merge_tu_nhap_logic as logic
 import merge_tu_nhap_write as writer
 import validate1_logic
+from excel_export import ask_new_output_path
 from style import icon as _icon
 
 _NO_MAPPING = "-- Không dùng --"
@@ -115,7 +116,7 @@ class _FileSheetPicker(QWidget):
                 key=lambda p: p.name.lower(),
             )
         for p in files:
-            self.cbo_file.addItem(p.name, str(p))
+            self.cbo_file.addItem(str(p), str(p))
         if not files:
             self.lbl_info.setText(
                 f"Không tìm thấy file Excel nào trong:\n{self.default_data_dir}\n"
@@ -140,7 +141,7 @@ class _FileSheetPicker(QWidget):
             return
         idx = self.cbo_file.findData(path)
         if idx < 0:
-            self.cbo_file.insertItem(0, Path(path).name, path)
+            self.cbo_file.insertItem(0, str(Path(path)), path)
             idx = 0
         self.cbo_file.setCurrentIndex(idx)
 
@@ -409,10 +410,11 @@ class MergeTuNhapPanel(QWidget):
         if not self._fill_results:
             return
         target_path = self.picker_target.file_path
-        default_path = Path(target_path)
-        default_name = default_path.with_name(f"{default_path.stem}_da_bo_sung.xlsx")
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Lưu file đã bổ sung", str(default_name), "Excel Files (*.xlsx)"
+        # Luôn lưu ra file MỚI - không ghi đè file đích lẫn file nguồn đang đọc.
+        path = ask_new_output_path(
+            self, "Lưu file đã bổ sung",
+            [target_path, self.picker_source.file_path],
+            f"{Path(target_path).stem}_da_bo_sung.xlsx",
         )
         if not path:
             return

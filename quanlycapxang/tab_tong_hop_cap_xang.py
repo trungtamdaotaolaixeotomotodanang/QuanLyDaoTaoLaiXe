@@ -10,17 +10,16 @@ giáo viên) trong 1 bảng, không giới hạn theo 1 giáo viên như tab C�
 - Bấm vào tên cột để sắp xếp theo cột đó (bấm lại đổi tăng/giảm) - giữ Shift
   bấm thêm cột khác để sắp theo nhiều cấp (vd Giáo viên trước, Ngày cấp sau).
   Kéo tiêu đề cột để đổi thứ tự hiển thị các cột.
-- Chọn 1 hoặc nhiều dòng (Ctrl/Shift+click) rồi bấm "Xóa dòng đã chọn" (hoặc
-  chuột phải -> Xóa) để xóa. Sau khi xóa có nút "Hoàn tác" (ẩn sau ít giây)
-  để khôi phục lại đúng các phiếu vừa xóa nếu lỡ tay.
+- KHÔNG xóa được phiếu ở tab này (chỉ xem/sửa) - muốn xóa phiếu thì vào tab
+  CẤP XĂNG.
 - SỬA TRỰC TIẾP: double-click vào bất kỳ ô nào (trừ dòng tiêu đề nhóm) để
   sửa, Enter/rời ô để lưu ngay - không cần quay lại tab CẤP XĂNG nữa. Hữu
   ích nhất cho các phiếu không khớp khóa/xe đang phân công hiện tại (nhập
-  tay mã khóa cũ/tên viết tắt...) - trước đây các phiếu này chỉ xem/xóa
-  được ở đây, không sửa được ở đâu cả.
+  tay mã khóa cũ/tên viết tắt...) - trước đây các phiếu này không sửa được
+  ở đâu cả.
   KHÔNG lọc theo biển số (giống tab CẤP XĂNG) - xe có thể mượn tạm nên lọc
   theo biển số dễ làm lạc mất phiếu khi rà soát; muốn xem theo xe thì dùng
-  "Nhóm theo" -> Biển số. "Kỳ nhanh" chọn sẵn tháng này/tháng trước/quý
+  "Nhóm theo" -> Biển số. "Thời gian cấp" chọn sẵn tháng này/tháng trước/quý
   này/năm nay cho báo cáo định kỳ, không phải bấm lịch 2 lần.
 - PHIẾU KHÔNG KHỚP PHÂN CÔNG ("mồ côi" - xem CapXangModel.orphan_reason, vd
   phiếu ghi đè biển số xe khác xe chính thức): tô cam nhạt ngay trong bảng +
@@ -33,21 +32,17 @@ giáo viên) trong 1 bảng, không giới hạn theo 1 giáo viên như tab C�
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import QDate, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QTextDocument
-from PySide6.QtPrintSupport import QPrinter
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QComboBox,
     QCompleter,
     QDateEdit,
-    QFileDialog,
     QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -61,7 +56,9 @@ from PySide6.QtWidgets import (
 
 import attach_files
 import cap_xang_store
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook
+from excel_filter import RecordFilter
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from table_expand import add_expand_button
 from style import icon as _icon
 from tab_cap_xang import _MAU_KHOA_HET_HAN, parse_so_luong
 from tab_dinh_muc_xang import EXPORT_COLUMNS as _DINH_MUC_COLUMNS, dinh_muc_export_row, is_vuot
@@ -73,7 +70,15 @@ _SO_LUONG_GHI_CHU = (
 
 _ALL_LABEL = "-- Tất cả --"
 GROUP_OPTIONS = ["Không nhóm", "Giáo viên", "Khóa học", "Biển số"]
-PERIOD_OPTIONS = ["Tùy chọn", "Tuần này", "Tháng này", "Tháng trước", "Quý này", "Năm nay"]
+# 1 ô duy nhất chọn khoảng thời gian (trước đây tách ô tick "Tất cả thời
+# gian" + ô "Kỳ nhanh" riêng, khó hiểu). 2 ô ngày chỉ hiện khi đang lọc theo
+# thời gian; tự sửa ngày -> tự chuyển sang "Tùy chọn ngày".
+PERIOD_ALL = "Tất cả thời gian"
+PERIOD_CUSTOM = "Tùy chọn ngày"
+PERIOD_OPTIONS = [
+    PERIOD_ALL, "Hôm nay", "Tuần này", "Tuần trước", "Tháng này", "Tháng trước",
+    "Quý này", "Năm nay", PERIOD_CUSTOM,
+]
 _MAU_MO_COI = QColor("#fff1dc")  # nền dòng phiếu không khớp phân công hiện tại
 
 _COLUMN_LABELS = [
@@ -84,58 +89,6 @@ _COLUMN_FIELDS = [
     "giao_vien", "ma_khoa", "lop", "xe", "ngay_cap", "so_phieu",
     "mat_hang", "so_luong", "phan_loai_so", "ghi_chu",
 ]
-
-_HUONG_DAN_HTML = (
-    "<p><b>Tab \"TỔNG HỢP CẤP XĂNG\"</b> - xem toàn bộ phiếu cấp xăng của CẢ "
-    "TRUNG TÂM (mọi giáo viên), không giới hạn theo 1 giáo viên như tab CẤP "
-    "XĂNG.</p>"
-    "<ul>"
-    "<li>Lọc theo <b>Giáo viên</b> / <b>Khóa học</b> (để \"-- Tất cả --\" để "
-    "xem hết). Chọn giáo viên trước thì ô Khóa học chỉ còn hiện khóa của "
-    "giáo viên đó, khóa đã kết thúc tô đỏ - vẫn gõ tự do được mã khóa cũ "
-    "không còn trong danh sách nếu cần lọc phiếu \"mồ côi\".</li>"
-    "<li>KHÔNG lọc theo <b>Biển số</b> (giống tab CẤP XĂNG) - xe có thể mượn "
-    "tạm, lọc theo biển số dễ làm lạc mất phiếu khi rà soát. Muốn xem theo xe "
-    "thì dùng <b>Nhóm theo</b> -> Biển số.</li>"
-    "<li><b>Khoảng ngày</b>: bỏ tick \"Tất cả thời gian\" để lọc theo 1 "
-    "khoảng ngày cấp cụ thể, hoặc chọn <b>Kỳ nhanh</b> (tháng này/tháng "
-    "trước/quý này/năm nay) - app tự điền Từ ngày/Đến ngày.</li>"
-    "<li><b>Phiếu KHÔNG khớp phân công</b> (khóa/xe/giáo viên trên phiếu "
-    "không trùng phân công hiện có, vd phiếu ghi đè biển số xe khác xe chính "
-    "thức) tự tô <b>cam nhạt</b> ngay trong bảng - không cần lọc riêng. "
-    "<b>Bấm vào dòng</b> -> ô cam dưới bảng ghi rõ sai ở ô nào và cách sửa "
-    "(gợi ý mã khóa/tên/biển số đúng nếu suy ra được). 3 loại: (1) <i>ô Khóa "
-    "học trống</i> - phiếu nhập từ Excel cũ chỉ có mã lớp, khóa đã kết thúc "
-    "không còn trong dữ liệu -> KHÔNG cần sửa, vẫn tính vào tổng; (2) <i>tên "
-    "giáo viên lạ</i> -> sửa ô Giáo viên theo gợi ý; (3) <i>khóa có nhưng "
-    "giáo viên/xe không đúng phân công</i> -> sửa ô Giáo viên hoặc Biển số "
-    "theo gợi ý (nếu không phải chủ ý ghi đè xe). Phiếu không khớp không "
-    "hiện ở lưới Chi tiết tab CẤP XĂNG và không trừ vào \"Còn lại\" của khóa "
-    "nào ở tab ĐỊNH MỨC XĂNG.</li>"
-    "<li><b>Xuất Excel...</b>: xuất theo đúng bộ lọc đang chọn ra file nhiều "
-    "sheet (chi tiết từng phiếu, tổng theo giáo viên / khóa-xe / biển số / "
-    "tháng, bảng giáo viên x tháng, định mức-đã cấp-còn lại) - mỗi sheet là "
-    "bảng có nút lọc/sort sẵn khi mở trong Excel.</li>"
-    "<li><b>Nhóm theo</b>: gom các phiếu theo Giáo viên/Khóa học/Biển số "
-    "thành từng nhóm có tổng số lít/số phiếu riêng - bấm vào nhóm để thu/mở.</li>"
-    "<li><b>Bấm vào tên cột</b> (vd \"Ngày cấp\", \"Số lượng\"...) để sắp xếp "
-    "theo cột đó, bấm lại để đổi tăng/giảm. Giữ <b>Shift</b> rồi bấm thêm cột "
-    "khác để sắp theo nhiều cấp (vd sắp theo Giáo viên trước, trong mỗi giáo "
-    "viên sắp theo Ngày cấp).</li>"
-    "<li>Có thể <b>kéo tiêu đề cột</b> sang trái/phải để đổi thứ tự hiển thị "
-    "các cột theo ý muốn.</li>"
-    "<li>Chọn 1 hoặc nhiều dòng (giữ <b>Ctrl/Shift</b> rồi click để chọn thêm) "
-    "rồi bấm <b>\"Xóa dòng đã chọn\"</b> (hoặc chuột phải -> Xóa) để xóa. Sau "
-    "khi xóa có nút <b>\"Hoàn tác\"</b> hiện ra ít giây để khôi phục lại nếu "
-    "lỡ tay.</li>"
-    "<li><b>Double-click vào 1 ô</b> (trừ dòng tiêu đề nhóm) để sửa trực "
-    "tiếp, Enter/rời ô để lưu ngay - không cần quay lại tab CẤP XĂNG. Cột "
-    "\"Ngày cấp\" phải đúng dạng dd/mm/yyyy, cột \"Số lượng\" gõ như hướng "
-    "dẫn ở tab CẤP XĂNG (vd 2x30, 4x20) - gõ sai sẽ báo lỗi và giữ nguyên "
-    "giá trị cũ.</li>"
-    "</ul>"
-)
-
 
 class _TeacherEditDelegate(QStyledItemDelegate):
     """Double-click ô "Giáo viên" hiện combobox có search (giống tab CẤP
@@ -171,6 +124,18 @@ def _fmt_so(value):
     return f"{value:g}"
 
 
+def _leaf_values(r):
+    """Chữ hiển thị từng cột (theo _COLUMN_LABELS) của 1 phiếu - dùng chung
+    cho dòng trên cây và bộ lọc cột (lọc theo đúng chữ đang thấy)."""
+    so_luong_display = r.get("so_luong_text") or _fmt_so(r.get("so_luong"))
+    return [
+        r.get("giao_vien", "") or "", r.get("ma_khoa", "") or "", r.get("lop", "") or "",
+        r.get("xe", "") or "", r.get("ngay_cap", "") or "", r.get("so_phieu", "") or "",
+        r.get("mat_hang", "") or "", so_luong_display or "", r.get("phan_loai_so", "") or "",
+        r.get("ghi_chu", "") or "",
+    ]
+
+
 def _parse_ngay(text):
     try:
         return datetime.strptime((text or "").strip(), "%d/%m/%Y").date()
@@ -179,10 +144,15 @@ def _parse_ngay(text):
 
 
 def _period_range(label, today):
-    """(từ ngày, đến ngày) cho 1 lựa chọn "Kỳ nhanh" - kỳ đang diễn ra thì
+    """(từ ngày, đến ngày) cho 1 kỳ chọn sẵn ở ô "Thời gian cấp" - kỳ đang diễn ra thì
     tính tới hôm nay."""
+    if label == "Hôm nay":
+        return today, today
     if label == "Tuần này":
         return today - timedelta(days=today.weekday()), today
+    if label == "Tuần trước":
+        start = today - timedelta(days=today.weekday() + 7)
+        return start, start + timedelta(days=6)
     if label == "Tháng này":
         return today.replace(day=1), today
     if label == "Tháng trước":
@@ -218,9 +188,9 @@ def _aggregate(records, key_fn):
 
 
 class TongHopCapXangTab(QWidget):
-    # Phát ra sau khi XÓA/SỬA phiếu trực tiếp trên bảng ở tab này (lưu vào
+    # Phát ra sau khi SỬA phiếu trực tiếp trên bảng ở tab này (lưu vào
     # shared_data cục bộ) - main.py nghe tín hiệu này để TỰ đẩy lên GitHub
-    # ngay (xem _on_delete_selected/_on_undo_delete/_on_item_changed).
+    # ngay (xem _on_item_changed). Tab này KHÔNG xóa được phiếu.
     du_lieu_da_doi = Signal()
 
     def __init__(self, model, parent=None):
@@ -281,34 +251,34 @@ class TongHopCapXangTab(QWidget):
         # 1 hàng (checkbox + 2 nhãn + combo + 2 ô ngày + 4 nút) rất dễ tràn/
         # bóp trên màn hình hẹp (~1024px).
         row2 = QHBoxLayout()
-        self.chk_all_time = QCheckBox("Tất cả thời gian")
-        self.chk_all_time.setChecked(True)
-        self.chk_all_time.toggled.connect(self._on_toggle_all_time)
-        row2.addWidget(self.chk_all_time)
-
-        row2.addWidget(QLabel("Kỳ nhanh:"))
+        row2.addWidget(QLabel("Thời gian cấp:"))
         self.cbo_period = QComboBox()
         self.cbo_period.addItems(PERIOD_OPTIONS)
+        self.cbo_period.setMinimumWidth(150)
+        self.cbo_period.setToolTip("Chọn nhanh 1 kỳ, hoặc \"Tùy chọn ngày\" để tự chọn từ ngày - đến ngày.")
         self.cbo_period.currentIndexChanged.connect(self._on_period_changed)
         row2.addWidget(self.cbo_period)
 
-        row2.addWidget(QLabel("Từ ngày:"))
+        # Khoảng ngày - CHỈ hiện khi đang lọc theo thời gian (khác "Tất cả").
+        self.box_dates = QWidget()
+        dates = QHBoxLayout(self.box_dates)
+        dates.setContentsMargins(8, 0, 0, 0)
+        dates.addWidget(QLabel("từ"))
         self.date_from = QDateEdit()
         self.date_from.setCalendarPopup(True)
         self.date_from.setDisplayFormat("dd/MM/yyyy")
         self.date_from.setDate(QDate.currentDate().addMonths(-1))
-        self.date_from.setEnabled(False)
         self.date_from.dateChanged.connect(self._on_date_edited)
-        row2.addWidget(self.date_from)
-
-        row2.addWidget(QLabel("Đến ngày:"))
+        dates.addWidget(self.date_from)
+        dates.addWidget(QLabel("đến"))
         self.date_to = QDateEdit()
         self.date_to.setCalendarPopup(True)
         self.date_to.setDisplayFormat("dd/MM/yyyy")
         self.date_to.setDate(QDate.currentDate())
-        self.date_to.setEnabled(False)
         self.date_to.dateChanged.connect(self._on_date_edited)
-        row2.addWidget(self.date_to)
+        dates.addWidget(self.date_to)
+        self.box_dates.setVisible(False)
+        row2.addWidget(self.box_dates)
         row2.addStretch(1)
         form.addLayout(row2)
 
@@ -317,17 +287,6 @@ class TongHopCapXangTab(QWidget):
         self.btn_export.setToolTip("Xuất các phiếu đang hiện (theo bộ lọc) ra file Excel nhiều sheet.")
         self.btn_export.clicked.connect(self._on_export)
         row3.addWidget(self.btn_export)
-        self.btn_export_pdf = QPushButton("Xuất PDF tóm tắt...")
-        self.btn_export_pdf.setToolTip("Xuất 1 bản tóm tắt (tổng theo giáo viên) ra PDF - gọn hơn để in báo cáo giấy.")
-        self.btn_export_pdf.clicked.connect(self._on_export_pdf)
-        row3.addWidget(self.btn_export_pdf)
-        self.btn_delete_selected = QPushButton("Xóa dòng đã chọn")
-        self.btn_delete_selected.setEnabled(False)
-        self.btn_delete_selected.clicked.connect(self._on_delete_selected)
-        row3.addWidget(self.btn_delete_selected)
-        btn_help = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogHelpButton), "Hướng dẫn")
-        btn_help.clicked.connect(self._show_help)
-        row3.addWidget(btn_help)
         row3.addStretch(1)
         form.addLayout(row3)
 
@@ -342,6 +301,16 @@ class TongHopCapXangTab(QWidget):
         outer.addWidget(box)
 
         self.tree = QTreeWidget()
+        # Lọc kiểu Excel (nút ▼ trên tiêu đề) - lọc thẳng trên DỮ LIỆU phiếu
+        # trước khi vẽ cây (cây có nhóm nên không ẩn dòng kiểu bảng thường
+        # được) -> Xuất Excel cũng tự theo đúng bộ lọc này.
+        self.col_filter = RecordFilter(
+            self.tree,
+            text_of=lambda r, col: _leaf_values(r)[col],
+            records=self._base_records,
+            on_sort=self._sort_from_filter,
+        )
+        self.col_filter.changed.connect(self._render)
         self.tree.setColumnCount(len(_COLUMN_LABELS))
         self.tree.setHeaderLabels(_COLUMN_LABELS)
         self.tree.setSortingEnabled(False)
@@ -351,14 +320,13 @@ class TongHopCapXangTab(QWidget):
         self.tree.setItemDelegateForColumn(0, _TeacherEditDelegate(self.model, self.tree))
         self.tree.itemSelectionChanged.connect(self._on_selection_changed)
         self.tree.itemChanged.connect(self._on_item_changed)
-        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.tree.customContextMenuRequested.connect(self._on_context_menu)
         header = self.tree.header()
-        header.setSortIndicatorShown(True)
         header.setSectionsMovable(True)
+        header.setSortIndicator(_COLUMN_FIELDS.index("ngay_cap"), Qt.DescendingOrder)
         header.setSectionResizeMode(QHeaderView.Interactive)
         header.sectionClicked.connect(self._on_header_clicked)
         outer.addWidget(self.tree, 1)
+        add_expand_button(self.tree, "Tổng hợp cấp xăng")
 
         self.lbl_total = QLabel("")
         self.lbl_total.setStyleSheet("font-weight: 700; font-size: 12pt; color: #2659c4;")
@@ -375,19 +343,6 @@ class TongHopCapXangTab(QWidget):
         self.lbl_orphan.hide()
         outer.addWidget(self.lbl_orphan)
 
-        # Hiện ngắn sau khi xóa phiếu - cho phép khôi phục lại ngay nếu lỡ
-        # tay (xem _on_delete_selected/_on_undo_delete), tự ẩn sau ít giây.
-        undo_row = QHBoxLayout()
-        self.lbl_undo = QLabel("")
-        undo_row.addWidget(self.lbl_undo)
-        self.btn_undo = QPushButton("Hoàn tác")
-        self.btn_undo.clicked.connect(self._on_undo_delete)
-        undo_row.addWidget(self.btn_undo)
-        undo_row.addStretch(1)
-        self.lbl_undo.hide()
-        self.btn_undo.hide()
-        outer.addLayout(undo_row)
-
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
@@ -399,9 +354,6 @@ class TongHopCapXangTab(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self.refresh()
-
-    def _show_help(self):
-        QMessageBox.information(self, "Hướng dẫn - Tổng hợp cấp xăng", _HUONG_DAN_HTML)
 
     # ---------------- bộ lọc ----------------
     def _populate_filters(self):
@@ -458,8 +410,8 @@ class TongHopCapXangTab(QWidget):
 
     def refresh(self):
         """Nạp lại danh sách giáo viên/khóa + dữ liệu phiếu từ đĩa - gọi khi
-        chuyển sang tab này (xem showEvent) và khi tab CẬP NHẬT DỮ LIỆU xử lý
-        xong dữ liệu mới, để luôn thấy ngay các phiếu vừa nhập ở tab CẤP XĂNG."""
+        chuyển sang tab này (xem showEvent) và khi tự đồng bộ có
+        dữ liệu mới (xem main.py), để luôn thấy ngay các phiếu vừa nhập ở tab CẤP XĂNG."""
         self._populate_filters()
         self._render()
 
@@ -470,38 +422,31 @@ class TongHopCapXangTab(QWidget):
         self._populate_filters()
         self._render()
 
-    def _on_toggle_all_time(self, checked):
-        self.date_from.setEnabled(not checked)
-        self.date_to.setEnabled(not checked)
-        if checked:
-            self._set_period_silently(0)
-        self._render()
-
-    def _set_period_silently(self, index):
-        self.cbo_period.blockSignals(True)
-        self.cbo_period.setCurrentIndex(index)
-        self.cbo_period.blockSignals(False)
+    def _is_all_time(self):
+        return self.cbo_period.currentText() == PERIOD_ALL
 
     def _on_date_edited(self, _date):
-        # Người dùng tự chỉnh ngày -> không còn đúng kỳ nhanh đã chọn nữa
-        self._set_period_silently(0)
+        # Người dùng tự chỉnh ngày -> không còn đúng kỳ nhanh đã chọn nữa.
+        if self.cbo_period.currentText() != PERIOD_CUSTOM:
+            self.cbo_period.blockSignals(True)
+            self.cbo_period.setCurrentText(PERIOD_CUSTOM)
+            self.cbo_period.blockSignals(False)
         self._render()
 
     def _on_period_changed(self, index):
-        if index == 0:
-            return
-        start, end = _period_range(PERIOD_OPTIONS[index], date.today())
-        self.date_from.blockSignals(True)
-        self.date_to.blockSignals(True)
-        self.date_from.setDate(QDate(start.year, start.month, start.day))
-        self.date_to.setDate(QDate(end.year, end.month, end.day))
-        self.date_from.blockSignals(False)
-        self.date_to.blockSignals(False)
-        if self.chk_all_time.isChecked():
-            # toggled -> _on_toggle_all_time -> _render (và không reset kỳ vì checked=False)
-            self.chk_all_time.setChecked(False)
-        else:
-            self._render()
+        label = PERIOD_OPTIONS[index]
+        self.box_dates.setVisible(label != PERIOD_ALL)
+        if label not in (PERIOD_ALL, PERIOD_CUSTOM):
+            start, end = _period_range(label, date.today())
+            self.date_from.blockSignals(True)
+            self.date_to.blockSignals(True)
+            self.date_from.setDate(QDate(start.year, start.month, start.day))
+            self.date_to.setDate(QDate(end.year, end.month, end.day))
+            self.date_from.blockSignals(False)
+            self.date_to.blockSignals(False)
+        elif label == PERIOD_CUSTOM:
+            self.date_from.setFocus()
+        self._render()
 
     def _filter_description(self):
         """Mô tả ngắn bộ lọc đang áp dụng - ghi vào hộp thoại sau khi xuất
@@ -511,14 +456,23 @@ class TongHopCapXangTab(QWidget):
             text = cbo.currentText().strip()
             if text and text != _ALL_LABEL:
                 parts.append(f"{label}: {text}")
-        if not self.chk_all_time.isChecked():
+        if not self._is_all_time():
             parts.append(
                 f"Ngày cấp: {self.date_from.date().toString('dd/MM/yyyy')} - "
                 f"{self.date_to.date().toString('dd/MM/yyyy')}"
             )
+        if self.col_filter.is_active():
+            cols = ", ".join(_COLUMN_LABELS[c] for c in self.col_filter.active_columns())
+            parts.append(f"lọc cột: {cols}")
         return "; ".join(parts) if parts else "Tất cả phiếu, mọi thời gian"
 
     def _filtered_records(self):
+        """Phiếu qua được các ô lọc phía trên VÀ lọc cột (nút ▼)."""
+        return self.col_filter.filter_records(self._base_records())
+
+    def _base_records(self):
+        """Phiếu qua được các ô lọc phía trên (giáo viên/khóa/ngày) - CHƯA
+        tính lọc cột (bảng chọn của nút ▼ liệt kê giá trị từ đây)."""
         all_records = cap_xang_store.load()["records"]
         recs = all_records
 
@@ -538,7 +492,7 @@ class TongHopCapXangTab(QWidget):
             khoa_ma = self.cbo_khoa.itemData(idx) if idx > 0 else khoa
             recs = [r for r in recs if r.get("ma_khoa", "") == khoa_ma]
 
-        if not self.chk_all_time.isChecked():
+        if not self._is_all_time():
             start = self.date_from.date().toPython()
             end = self.date_to.date().toPython()
 
@@ -597,6 +551,15 @@ class TongHopCapXangTab(QWidget):
         self.tree.header().setSortIndicator(col, Qt.AscendingOrder if asc else Qt.DescendingOrder)
         self._render()
 
+    def _sort_from_filter(self, col, order):
+        """"Sắp xếp tăng/giảm" trong bảng chọn của nút ▼ - giống bấm tiêu đề
+        (sắp theo 1 cột) nhưng chọn thẳng chiều."""
+        if col >= len(_COLUMN_FIELDS) or _COLUMN_FIELDS[col] is None:
+            return
+        self._sort_keys = [(_COLUMN_FIELDS[col], order == Qt.AscendingOrder)]
+        self.tree.header().setSortIndicator(col, order)
+        self._render()
+
     # ---------------- nhóm + dựng bảng ----------------
     def _group_key(self, r, mode):
         if mode == "Giáo viên":
@@ -612,16 +575,9 @@ class TongHopCapXangTab(QWidget):
         return None, None
 
     def _add_leaf(self, r, parent):
-        # KHÔNG gắn 1 QPushButton "Xóa" riêng cho mỗi dòng nữa (xem
-        # _on_delete_selected/_on_context_menu) - dựng hàng trăm widget cùng
-        # lúc mỗi lần _render() làm bảng bị chậm/đơ khi dữ liệu nhiều. Id của
-        # phiếu được gắn vào item qua UserRole (cột 0) để lấy lại lúc xóa.
-        so_luong_display = r.get("so_luong_text") or _fmt_so(r.get("so_luong"))
-        values = [
-            r.get("giao_vien", ""), r.get("ma_khoa", ""), r.get("lop", ""), r.get("xe", ""),
-            r.get("ngay_cap", ""), r.get("so_phieu", ""), r.get("mat_hang", ""),
-            so_luong_display, r.get("phan_loai_so", ""), r.get("ghi_chu", ""),
-        ]
+        # Id của phiếu gắn vào item qua UserRole (cột 0) - để biết dòng đang
+        # chọn/đang sửa là phiếu nào.
+        values = _leaf_values(r)
         item = QTreeWidgetItem(values)
         item.setData(0, Qt.ItemDataRole.UserRole, r["id"])
         diag = self._orphan_reasons.get(r["id"])
@@ -714,10 +670,6 @@ class TongHopCapXangTab(QWidget):
 
     def _on_selection_changed(self):
         ids = self._selected_record_ids()
-        self.btn_delete_selected.setEnabled(bool(ids))
-        self.btn_delete_selected.setText(
-            f"Xóa {len(ids)} dòng đã chọn" if len(ids) > 1 else "Xóa dòng đã chọn"
-        )
         diag = self._orphan_reasons.get(ids[0]) if len(ids) == 1 else None
         if diag:
             self.lbl_orphan.setText(
@@ -727,49 +679,6 @@ class TongHopCapXangTab(QWidget):
             self.lbl_orphan.show()
         else:
             self.lbl_orphan.hide()
-
-    def _on_context_menu(self, pos):
-        item = self.tree.itemAt(pos)
-        if item is None or item.data(0, Qt.ItemDataRole.UserRole) is None:
-            return
-        if item not in self.tree.selectedItems():
-            self.tree.setCurrentItem(item)
-        menu = QMenu(self)
-        n = len(self._selected_record_ids())
-        menu.addAction(f"Xóa ({n} phiếu)" if n > 1 else "Xóa", self._on_delete_selected)
-        menu.exec(self.tree.viewport().mapToGlobal(pos))
-
-    def _on_delete_selected(self):
-        ids = self._selected_record_ids()
-        if not ids:
-            return
-        text = f"Xóa {len(ids)} phiếu cấp xăng đã chọn?" if len(ids) > 1 else "Xóa phiếu cấp xăng này?"
-        confirm = QMessageBox.question(self, "Xác nhận", text)
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        cap_xang_store.delete_records(ids)
-        self._show_undo(len(ids))
-        self._render()
-        self.du_lieu_da_doi.emit()
-
-    def _show_undo(self, n):
-        self.lbl_undo.setText(f"Đã xóa {n} phiếu." if n > 1 else "Đã xóa 1 phiếu.")
-        self.lbl_undo.show()
-        self.btn_undo.show()
-        QTimer.singleShot(15000, self._hide_undo)
-
-    def _hide_undo(self):
-        self.lbl_undo.hide()
-        self.btn_undo.hide()
-
-    def _on_undo_delete(self):
-        if cap_xang_store.restore_backup():
-            self._hide_undo()
-            self._populate_filters()
-            self._render()
-            self.du_lieu_da_doi.emit()
-        else:
-            QMessageBox.information(self, "Không có gì để hoàn tác", "Không tìm thấy bản sao để khôi phục.")
 
     # ---------------- sửa trực tiếp trên bảng ----------------
     def _revert_cell(self, item, column, old_text):
@@ -807,7 +716,7 @@ class TongHopCapXangTab(QWidget):
                 self._revert_cell(item, column, old_text)
                 return
             if tong_lit <= 0:
-                QMessageBox.warning(self, "Số lượng không hợp lệ", "Số lượng phải lớn hơn 0 - xóa cả phiếu thì dùng \"Xóa dòng đã chọn\".")
+                QMessageBox.warning(self, "Số lượng không hợp lệ", "Số lượng phải lớn hơn 0 - muốn xóa cả phiếu thì vào tab CẤP XĂNG.")
                 self._revert_cell(item, column, old_text)
                 return
             fields = {"so_luong": tong_lit, "so_luong_text": new_text, "so_phieu_count": tong_phieu}
@@ -833,7 +742,7 @@ class TongHopCapXangTab(QWidget):
             QMessageBox.information(self, "Không có dữ liệu", "Không có phiếu nào khớp bộ lọc để xuất.")
             return
         default_name = f"CapXang_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất Excel", default_name, "Excel Files (*.xlsx)")
+        path = ask_report_path(self, "Xuất Excel", default_name)
         if not path:
             return
         try:
@@ -845,58 +754,6 @@ class TongHopCapXangTab(QWidget):
             self, "Hoàn tất",
             f"Đã xuất {len(records)} dòng phiếu ra:\n{path}\n\nBộ lọc đã áp dụng: {self._filter_description()}\n\n{GHI_CHU_TO_DO}",
         )
-
-    # ---------------- xuất PDF tóm tắt ----------------
-    def _on_export_pdf(self):
-        records = self._sorted_records(self._filtered_records())
-        if not records:
-            QMessageBox.information(self, "Không có dữ liệu", "Không có phiếu nào khớp bộ lọc để xuất.")
-            return
-        default_name = f"CapXang_TomTat_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất PDF tóm tắt", default_name, "PDF Files (*.pdf)")
-        if not path:
-            return
-        try:
-            self._write_pdf_summary(path, records)
-        except Exception as exc:
-            QMessageBox.warning(self, "Không xuất được", str(exc))
-            return
-        QMessageBox.information(self, "Hoàn tất", f"Đã xuất bản tóm tắt ra:\n{path}")
-
-    def _write_pdf_summary(self, path, records):
-        """1 bản tóm tắt gọn (tổng theo giáo viên) - khác "Xuất Excel..."
-        (đầy đủ nhiều sheet, để lưu/tra cứu) - dùng in báo cáo giấy định kỳ."""
-        tong_lit = sum(r.get("so_luong") or 0 for r in records)
-        tong_phieu = sum(r.get("so_phieu_count") or 1 for r in records)
-        so_mo_coi = sum(1 for r in records if self._orphan_reasons.get(r["id"]))
-
-        by_gv = _aggregate(records, lambda r: r.get("giao_vien", ""))
-        rows_html = "".join(
-            f"<tr><td>{gv or '(không rõ)'}</td><td align='right'>{a['phieu']}</td>"
-            f"<td align='right'>{_fmt_so(a['lit'])}</td></tr>"
-            for gv, a in sorted(by_gv.items(), key=lambda kv: attach_files.given_name_sort_key(kv[0]))
-        )
-        ghi_chu_mo_coi = (
-            f"<p>Trong đó <b>{so_mo_coi}</b> dòng KHÔNG khớp phân công hiện tại (xem chi tiết ở "
-            "tab TỔNG HỢP CẤP XĂNG, bộ lọc \"Phân công\").</p>" if so_mo_coi else ""
-        )
-        html = f"""
-        <h2>Báo cáo cấp xăng</h2>
-        <p>Bộ lọc: {self._filter_description()}</p>
-        <p><b>Tổng cộng:</b> {_fmt_so(tong_lit)} lít ({tong_phieu} phiếu, {len(records)} dòng)</p>
-        {ghi_chu_mo_coi}
-        <table border="1" cellspacing="0" cellpadding="4" width="100%">
-          <tr><th>Giáo viên</th><th>Số phiếu</th><th>Tổng (lít)</th></tr>
-          {rows_html}
-        </table>
-        <p style="color:#888;font-size:9pt;">Xuất lúc {datetime.now().strftime('%d/%m/%Y %H:%M')}</p>
-        """
-        doc = QTextDocument()
-        doc.setHtml(html)
-        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
-        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
-        printer.setOutputFileName(path)
-        doc.print_(printer)
 
     def _chi_tiet_sort_note(self):
         """Mô tả đúng thứ tự sắp xếp ĐANG DÙNG ở bảng trên màn hình (người

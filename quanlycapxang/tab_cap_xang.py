@@ -6,9 +6,8 @@ gộp "SỐ PHIẾUxSỐ LÍT, ..." trong 1 lần (xem parse_so_luong/_GHI_CHU_S
 - cú pháp này còn dùng lại ở tab TỔNG HỢP CẤP XĂNG, không được đổi chữ ký).
 
 Hiện "Định mức / Đã cấp / Còn lại" của đúng khóa+xe đang chọn, cho SỬA TAY
-"Tổng định mức" nếu số tính từ file Excel định mức không đúng thực tế (xem
-CapXangModel.set_dinh_muc_override/clear_dinh_muc_override) - định mức Excel
-chỉ mang tính tham khảo.
+"Tổng định mức" nếu số tính từ định mức gốc (dinh_muc_xang.json) không đúng
+thực tế (xem CapXangModel.set_dinh_muc_override/clear_dinh_muc_override).
 
 "Lịch sử các lần cấp trước" chỉ hiện đúng phiếu của bộ (giáo viên, khóa, xe)
 đang chọn (không phải mọi khóa/xe của giáo viên đó) - bấm 1 dòng để nạp lại
@@ -22,13 +21,13 @@ from datetime import date, datetime
 from PySide6.QtCore import QDate, QRegularExpression, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QRegularExpressionValidator
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QComboBox,
     QCompleter,
     QDateEdit,
     QDialog,
     QDialogButtonBox,
-    QFileDialog,
     QFrame,
     QGridLayout,
     QGroupBox,
@@ -49,8 +48,10 @@ from PySide6.QtWidgets import (
 
 import attach_files
 import cap_xang_store
-from cap_xang_model import contrib_sub_tong, format_allowance_tooltip
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook
+from cap_xang_model import contrib_sub_tong, format_allowance_tooltip, tong_override
+from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from table_expand import add_expand_button
 from style import icon as _icon
 
 HISTORY_COLUMNS = ["Ngày cấp", "Biển số", "Số phiếu", "Nhiên liệu", "Số lượng", "Loại sổ", "Ghi chú"]
@@ -120,6 +121,11 @@ _GHI_CHU_SO_PHIEU = (
 
 _MAU_CHU_VUOT = "#b3261e"  # "Còn lại" âm - đã cấp vượt định mức
 _MAU_CHU_SAP_HET = "#b26a00"  # "Còn lại" còn dưới 10% định mức
+# Mục đặc biệt ĐẦU danh sách ô Khóa học: chọn -> tự chuyển sang khóa giáo
+# viên đó ĐANG DẠY (xem _on_khoa_index_changed). Ô không bao giờ dừng ở mục
+# này nên currentData() ở mọi chỗ khác luôn là mã khóa thật.
+_KHOA_DANG_DAY_DATA = "__KHOA_DANG_DAY__"
+_KHOA_DANG_DAY_LABEL = "★ Khóa đang dạy"
 _MAU_KHOA_HET_HAN = QColor("#b3261e")  # chữ đỏ: khóa "Đã đào tạo" (combobox Khóa học) / xe không chính thức phân công (combobox Biển số xe)
 
 # Chiều rộng cố định cho MỌI nhãn (label) trong box "Chọn giáo viên/khóa học"
@@ -262,10 +268,58 @@ class CapXangTab(QWidget):
         self._on_selector_changed()
 
     def refresh(self):
-        """Nạp lại danh sách khóa/giáo viên/xe sau khi tab CẬP NHẬT DỮ LIỆU xử
-        lý xong dữ liệu mới - xem main.py."""
+        """Nạp lại danh sách khóa/giáo viên/xe khi tự đồng bộ có dữ liệu mới
+        (xem main.py _on_git_done) - GIỮ NGUYÊN những gì người dùng đang nhập
+        dở (số lượng, ghi chú..., kể cả đang sửa 1 phiếu) nếu vẫn đúng bộ
+        giáo viên/khóa/xe đó - trước đây mỗi lần đồng bộ là form bị xóa trắng."""
+        state = self._form_state()
         self._load_all_assignments()
         self._on_selector_changed()
+        self._restore_form_state(state)
+
+    def _assignment_key(self):
+        a = self._current_assignment
+        if not a or self.stack.currentIndex() != 1:
+            return None
+        return (a["giao_vien"], a["ma_khoa"], attach_files.normalize_plate(a["xe"]))
+
+    def _form_state(self):
+        key = self._assignment_key()
+        if key is None:
+            return None
+        return {
+            "key": key,
+            "editing": self._editing_record_id,
+            "date": self.date_edit.date(),
+            "so_luong": self.txt_so_luong.text(),
+            "so_phieu": self.txt_so_phieu.text(),
+            "ghi_chu": self.txt_ghi_chu.text(),
+            "nhien_lieu": self._nhien_lieu_dang_chon(),
+            "loai_so": self._loai_so_dang_chon(),
+            "focus": QApplication.focusWidget(),
+        }
+
+    def _restore_form_state(self, state):
+        if not state or self._assignment_key() != state["key"]:
+            return
+        editing = state["editing"]
+        if editing and not any(r.get("id") == editing for r in self._history_records):
+            return  # phiếu đang sửa đã bị xóa (ở máy khác) - để form trống như cũ
+        self._editing_record_id = editing
+        self.date_edit.setDate(state["date"])
+        self.txt_so_luong.setText(state["so_luong"])
+        self.txt_so_phieu.setText(state["so_phieu"])
+        self.txt_ghi_chu.setText(state["ghi_chu"])
+        if state["nhien_lieu"]:
+            self._chon_nhien_lieu(state["nhien_lieu"], state["loai_so"] or None)
+        if editing:
+            self.btn_submit.setText("Lưu thay đổi")
+            self.btn_cancel_edit.setVisible(True)
+            self.btn_delete_record.setVisible(True)
+        fw = state["focus"]
+        if fw is not None and self.isAncestorOf(fw):
+            # Sau lệnh focus ô Số lượng mà _cancel_edit đã hẹn (singleShot 0).
+            QTimer.singleShot(0, fw.setFocus)
 
     def _load_all_assignments(self):
         self._all_assignments = self.model.all_assignments()
@@ -346,13 +400,18 @@ class CapXangTab(QWidget):
         v.addLayout(history_header)
 
         self.tbl_history = QTableWidget()
+        # Lọc kiểu Excel (nút ▼ trên tiêu đề) + bấm tiêu đề để sắp xếp.
+        self.history_filter = TableFilter(self.tbl_history)
+        self.history_filter.changed.connect(self._update_history_total)
         self.tbl_history.setColumnCount(len(HISTORY_COLUMNS))
         self.tbl_history.setHorizontalHeaderLabels(HISTORY_COLUMNS)
         self.tbl_history.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_history.setAlternatingRowColors(True)
         self.tbl_history.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.tbl_history.setSortingEnabled(True)
         self.tbl_history.cellClicked.connect(self._on_history_row_clicked)
         v.addWidget(self.tbl_history, 1)
+        add_expand_button(self.tbl_history, "Lịch sử cấp xăng")
 
         self.lbl_history_total = QLabel("")
         self.lbl_history_total.setStyleSheet("font-weight: 700;")
@@ -384,7 +443,7 @@ class CapXangTab(QWidget):
         # hiển thị - xem _on_khoa_editing_finished (chặn gõ sai lệch dữ liệu).
         self.cbo_khoa = self._make_searchable_combo()
         self.cbo_khoa.lineEdit().setPlaceholderText("Nhập hoặc chọn...")
-        self.cbo_khoa.currentIndexChanged.connect(lambda _i: self._on_selector_changed("khoa"))
+        self.cbo_khoa.currentIndexChanged.connect(self._on_khoa_index_changed)
         self.cbo_khoa.lineEdit().editingFinished.connect(self._on_khoa_editing_finished)
         grid.addWidget(self.cbo_khoa, 0, 3)
 
@@ -707,10 +766,19 @@ class CapXangTab(QWidget):
         for a in matches:
             by_khoa.setdefault(a["ma_khoa"], a)
         items = sorted(by_khoa.values(), key=lambda a: (a["status"] == "Đã đào tạo", a["ma_khoa"]))
+        dang_day = [a for a in items if a["status"] == "Đang đào tạo"]
 
         self.cbo_khoa.blockSignals(True)
         self.cbo_khoa.clear()
         labels = []
+        if dang_day:
+            self.cbo_khoa.addItem(_KHOA_DANG_DAY_LABEL, _KHOA_DANG_DAY_DATA)
+            font = self.cbo_khoa.font()
+            font.setBold(True)
+            self.cbo_khoa.setItemData(0, font, Qt.FontRole)
+            self.cbo_khoa.setItemData(
+                0, "Chọn để tự chuyển sang khóa giáo viên này đang dạy hôm nay.", Qt.ToolTipRole
+            )
         for a in items:
             label = f"{a['ma_khoa']} ({a['lop']})"
             if a.get("tu_ngay") and a.get("den_ngay"):
@@ -722,10 +790,37 @@ class CapXangTab(QWidget):
             labels.append(label)
             if da_ket_thuc:
                 self.cbo_khoa.setItemData(self.cbo_khoa.count() - 1, _MAU_KHOA_HET_HAN, Qt.ForegroundRole)
-        self.cbo_khoa.setCurrentIndex(0 if items else -1)
+        # Mặc định chọn luôn khóa ĐANG DẠY (nếu có), không thì khóa đầu tiên.
+        target = self._khoa_dang_day_index() if dang_day else (0 if items else -1)
+        self.cbo_khoa.setCurrentIndex(target)
         self._set_completer(self.cbo_khoa, labels)
         self.cbo_khoa.blockSignals(False)
         return bool(items)
+
+    def _khoa_dang_day_index(self):
+        """Vị trí trong ô Khóa học của khóa ĐANG DẠY - dạy nhiều khóa cùng
+        lúc thì lấy khóa BẮT ĐẦU GẦN NHẤT. -1 nếu không có."""
+        best, best_start = -1, None
+        for i in range(self.cbo_khoa.count()):
+            ma = self.cbo_khoa.itemData(i)
+            if ma == _KHOA_DANG_DAY_DATA:
+                continue
+            a = next((x for x in self._all_assignments
+                      if x["ma_khoa"] == ma and x["status"] == "Đang đào tạo"), None)
+            if a is None:
+                continue
+            start = _parse_ngay(a.get("tu_ngay", "")) or date.min
+            if best_start is None or start > best_start:
+                best, best_start = i, start
+        return best
+
+    def _on_khoa_index_changed(self, _index):
+        if self.cbo_khoa.currentData() == _KHOA_DANG_DAY_DATA:
+            target = self._khoa_dang_day_index()
+            if target >= 0:
+                self.cbo_khoa.setCurrentIndex(target)  # -> gọi lại hàm này với khóa thật
+            return
+        self._on_selector_changed("khoa")
 
     def _on_khoa_editing_finished(self):
         """Khóa học đọc giá trị qua currentData() (mã khóa thật), không qua
@@ -899,16 +994,23 @@ class CapXangTab(QWidget):
 
         notes = []
         if override:
-            goc_text = (
-                f"{_fmt_so(contrib['dinh_muc'] * contrib['so_hoc_vien'])} lít"
-                if contrib.get("dinh_muc") is not None else "chưa tính được"
-            )
-            note = f"Định mức phần của '{a['giao_vien']}' ĐÃ SỬA TAY (gốc theo Excel: {goc_text})"
+            dm_goc = contrib.get("dinh_muc_goc")
+            if tong_override(contrib) is not None:
+                goc_text = (
+                    f"{_fmt_so(dm_goc * contrib['so_hoc_vien'])} lít" if dm_goc is not None else "chưa tính được"
+                )
+                note = f"Định mức phần của '{a['giao_vien']}' ĐÃ SỬA TAY (gốc: {goc_text})"
+            else:
+                goc_text = f"{_fmt_so(dm_goc)} lít/HV" if dm_goc is not None else "chưa có"
+                note = (
+                    f"Định mức/HV phần của '{a['giao_vien']}' đã sửa tay cho khóa này: "
+                    f"{_fmt_so(contrib['dinh_muc'])} lít/HV (gốc: {goc_text})"
+                )
             if override.get("ghi_chu"):
                 note += f" - lý do: {override['ghi_chu']}"
             notes.append(note)
         elif tong is None:
-            notes.append("Chưa tra được định mức (lít/học viên) từ file Excel.")
+            notes.append("Chưa có định mức (lít/học viên) cho xe/giáo viên này.")
         if con_lai is not None and con_lai < 0:
             notes.append(f"⚠ ĐÃ CẤP VƯỢT ĐỊNH MỨC {_fmt_so(-con_lai)} lít.")
         self.lbl_dinh_muc_note.setText(" ".join(notes))
@@ -1107,9 +1209,13 @@ class CapXangTab(QWidget):
         QTimer.singleShot(4000, lambda: self.lbl_submit_status.setText(""))
 
     def _on_history_row_clicked(self, row, _col):
-        if row < 0 or row >= len(self._history_records):
+        # Lấy phiếu theo ID gắn ở ô đầu dòng - KHÔNG theo số thứ tự dòng (bảng
+        # sắp xếp/lọc được nên dòng thứ N không còn là phiếu thứ N).
+        item = self.tbl_history.item(row, 0)
+        rid = item.data(Qt.ItemDataRole.UserRole) if item else None
+        record = next((r for r in self._history_records if r.get("id") == rid), None)
+        if record is None:
             return
-        record = self._history_records[row]
         self._select_history_record_xe(record)
         self._load_record_into_form(record)
 
@@ -1207,26 +1313,45 @@ class CapXangTab(QWidget):
         records.sort(key=lambda r: _parse_ngay(r.get("ngay_cap", "")) or date.min)
         self._history_records = records
 
+        self.tbl_history.setSortingEnabled(False)
         self.tbl_history.setRowCount(len(records))
         for row_idx, r in enumerate(records):
             so_luong_display = r.get("so_luong_text") or _fmt_so(r.get("so_luong"))
             values = [
-                r.get("ngay_cap", ""), r.get("xe", ""), r.get("so_phieu", ""), r.get("mat_hang", ""),
-                so_luong_display, r.get("phan_loai_so", ""), r.get("ghi_chu", ""),
+                (r.get("ngay_cap", ""), date_sort_key(r.get("ngay_cap", ""))),
+                (r.get("xe", ""), None), (r.get("so_phieu", ""), None), (r.get("mat_hang", ""), None),
+                (so_luong_display, num_sort_key(r.get("so_luong"))),
+                (r.get("phan_loai_so", ""), None), (r.get("ghi_chu", ""), None),
             ]
-            for c, val in enumerate(values):
-                item = QTableWidgetItem(val)
+            for c, (val, key) in enumerate(values):
+                item = SortItem(val)
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                if key is not None:
+                    item.setData(SORT_ROLE, key)
                 if c == 0:
                     item.setData(Qt.ItemDataRole.UserRole, r["id"])
                 self.tbl_history.setItem(row_idx, c, item)
-
-        if records:
-            tong = sum(r.get("so_luong") or 0 for r in records)
-            self.lbl_history_total.setText(f"Tổng: {_fmt_so(tong)} lít ({len(records)} dòng).")
-        else:
-            self.lbl_history_total.setText("Chưa có lần cấp nào cho giáo viên/khóa học này.")
+        self.tbl_history.setSortingEnabled(True)
+        self.history_filter.apply()  # -> _update_history_total
         self.btn_export.setEnabled(bool(records))
+
+    def _update_history_total(self):
+        records = getattr(self, "_history_records", [])
+        if not records:
+            self.lbl_history_total.setText("Chưa có lần cấp nào cho giáo viên/khóa học này.")
+            return
+        by_id = {r.get("id"): r for r in records}
+        shown = []
+        for row in self.history_filter.visible_rows():
+            item = self.tbl_history.item(row, 0)
+            rec = by_id.get(item.data(Qt.ItemDataRole.UserRole)) if item else None
+            if rec is not None:
+                shown.append(rec)
+        tong = sum(r.get("so_luong") or 0 for r in shown)
+        text = f"Tổng: {_fmt_so(tong)} lít ({len(shown)} dòng)."
+        if self.history_filter.is_active():
+            text = f"Tổng các dòng đang hiện (đang lọc {len(shown)}/{len(records)} dòng): {_fmt_so(tong)} lít."
+        self.lbl_history_total.setText(text)
 
     # ---------------- xuất Excel ----------------
     def _on_export(self):
@@ -1236,7 +1361,7 @@ class CapXangTab(QWidget):
         a = self._current_assignment
         safe_name = re.sub(r"[^\w]+", "_", a["giao_vien"], flags=re.UNICODE).strip("_")
         default_name = f"CapXang_{safe_name}_{a['ma_khoa']}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất Excel", default_name, "Excel Files (*.xlsx)")
+        path = ask_report_path(self, "Xuất Excel", default_name)
         if not path:
             return
 

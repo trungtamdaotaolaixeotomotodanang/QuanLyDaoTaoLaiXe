@@ -35,7 +35,9 @@ from PySide6.QtWidgets import (
 
 import excel_validate
 import validate1_logic
-from excel_export import ReportWorkbook
+from excel_export import ReportWorkbook, ask_new_output_path
+from excel_filter import SORT_ROLE, SortItem, TableFilter, raw_sort_key
+from table_expand import add_expand_button
 from style import icon as _icon
 
 _NO_MAPPING = "-- Không dùng --"
@@ -86,8 +88,6 @@ class ValidateSheetPanel(QWidget):
         self._headers, self._rows, self._row_numbers = [], [], []
         self._current_issues = []
         self._validated_rows, self._validated_row_numbers = [], []
-        self._row_to_table_row = {}
-        self._issue_nav_index = -1
         self._map_combos = {}
         self._build_ui()
         self._scan_folder()
@@ -102,7 +102,7 @@ class ValidateSheetPanel(QWidget):
         content = QWidget()
         outer = QVBoxLayout(content)
 
-        file_box = QGroupBox(f"Chọn file & sheet cần xác thực (mặc định: sheet {self.default_sheet})")
+        file_box = QGroupBox(f"Chọn file && sheet cần xác thực (mặc định: sheet {self.default_sheet})")
         file_layout = QVBoxLayout(file_box)
 
         row1 = QHBoxLayout()
@@ -141,17 +141,22 @@ class ValidateSheetPanel(QWidget):
         file_layout.addWidget(self.edit_search)
 
         self.tbl_preview = QTableWidget()
+        # Lọc kiểu Excel (nút ▼) + sắp xếp; kết hợp với ô "Tìm" phía trên
+        # (extra_predicate - xem _on_search_changed).
+        self.preview_filter = TableFilter(self.tbl_preview)
         self.tbl_preview.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_preview.setMaximumHeight(320)
         self.tbl_preview.setAlternatingRowColors(True)
         self.tbl_preview.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tbl_preview.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.tbl_preview.setSortingEnabled(True)
         self.tbl_preview.cellClicked.connect(self._on_preview_row_clicked)
         self.tbl_preview.setToolTip(
             "Toàn bộ dữ liệu của sheet - ô có chữ ĐỎ là lỗi, CAM là cảnh báo (sau khi bấm "
             "\"Xác thực\"). Bấm vào 1 dòng để xem chi tiết lỗi/cảnh báo của riêng dòng đó."
         )
         file_layout.addWidget(self.tbl_preview)
+        add_expand_button(self.tbl_preview, "Dữ liệu của sheet")
 
         outer.addWidget(file_box)
 
@@ -191,20 +196,6 @@ class ValidateSheetPanel(QWidget):
         action_row.addStretch(1)
         outer.addLayout(action_row)
 
-        nav_row = QHBoxLayout()
-        self.btn_prev_issue = QPushButton(_icon(self, QStyle.StandardPixmap.SP_ArrowBack), "Lỗi trước")
-        self.btn_prev_issue.setEnabled(False)
-        self.btn_prev_issue.clicked.connect(self._on_prev_issue)
-        nav_row.addWidget(self.btn_prev_issue)
-        self.btn_next_issue = QPushButton(_icon(self, QStyle.StandardPixmap.SP_ArrowForward), "Lỗi sau")
-        self.btn_next_issue.setEnabled(False)
-        self.btn_next_issue.clicked.connect(self._on_next_issue)
-        nav_row.addWidget(self.btn_next_issue)
-        self.lbl_nav = QLabel("")
-        nav_row.addWidget(self.lbl_nav)
-        nav_row.addStretch(1)
-        outer.addLayout(nav_row)
-
         summary_row = QHBoxLayout()
         self.lbl_summary = QLabel("")
         self.lbl_summary.setStyleSheet("font-weight: 700; font-size: 11pt;")
@@ -218,6 +209,7 @@ class ValidateSheetPanel(QWidget):
         outer.addLayout(summary_row)
 
         self.tbl_issues = QTableWidget()
+        self.issues_filter = TableFilter(self.tbl_issues)
         self.tbl_issues.setColumnCount(len(ISSUE_COLUMNS))
         self.tbl_issues.setHorizontalHeaderLabels(ISSUE_COLUMNS)
         self.tbl_issues.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -232,6 +224,7 @@ class ValidateSheetPanel(QWidget):
         self.tbl_issues.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tbl_issues.cellClicked.connect(self._on_issue_row_clicked)
         outer.addWidget(self.tbl_issues, 1)
+        add_expand_button(self.tbl_issues, "Danh sách lỗi / cảnh báo")
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -252,7 +245,7 @@ class ValidateSheetPanel(QWidget):
                 key=lambda p: p.name.lower(),
             )
         for p in files:
-            self.cbo_file.addItem(p.name, str(p))
+            self.cbo_file.addItem(str(p), str(p))
         if not files:
             self.lbl_info.setText(
                 f"Không tìm thấy file Excel nào trong:\n{self.default_data_dir}\n"
@@ -277,7 +270,7 @@ class ValidateSheetPanel(QWidget):
             return
         idx = self.cbo_file.findData(path)
         if idx < 0:
-            self.cbo_file.insertItem(0, Path(path).name, path)
+            self.cbo_file.insertItem(0, str(Path(path)), path)
             idx = 0
         self.cbo_file.setCurrentIndex(idx)
 
@@ -320,7 +313,6 @@ class ValidateSheetPanel(QWidget):
 
     def _clear_preview(self):
         self._headers, self._rows, self._row_numbers = [], [], []
-        self._row_to_table_row = {}
         self.edit_search.clear()
         self.tbl_preview.setRowCount(0)
         self.tbl_preview.setColumnCount(0)
@@ -328,11 +320,8 @@ class ValidateSheetPanel(QWidget):
         self._current_issues = []
         self._validated_rows, self._validated_row_numbers = [], []
         self.btn_export.setEnabled(False)
-        self.btn_prev_issue.setEnabled(False)
-        self.btn_next_issue.setEnabled(False)
         self.lbl_summary.setText("")
         self._reset_row_filter()
-        self._reset_issue_nav()
         self.issues_changed.emit(0, 0)
 
     def _reload_preview(self):
@@ -359,26 +348,44 @@ class ValidateSheetPanel(QWidget):
         self._current_issues = []
         self._validated_rows, self._validated_row_numbers = [], []
         self.btn_export.setEnabled(False)
-        self.btn_prev_issue.setEnabled(False)
-        self.btn_next_issue.setEnabled(False)
         self.lbl_summary.setText("")
         self._reset_row_filter()
-        self._reset_issue_nav()
         self.issues_changed.emit(0, 0)
 
     def _fill_preview_table(self):
+        self.tbl_preview.setSortingEnabled(False)
+        self.preview_filter.clear_all()  # file/sheet mới -> bỏ lọc cột cũ
         self.tbl_preview.setColumnCount(len(self._headers))
         self.tbl_preview.setHorizontalHeaderLabels(self._headers)
         self.tbl_preview.setRowCount(len(self._rows))
-        self._row_to_table_row = {}
         for r, (row, rn) in enumerate(zip(self._rows, self._row_numbers)):
-            self._row_to_table_row[rn] = r
-            self.tbl_preview.setRowHidden(r, False)
             for c, val in enumerate(row):
-                self.tbl_preview.setItem(r, c, QTableWidgetItem(_preview_text(val)))
+                item = SortItem(_preview_text(val))
+                key = raw_sort_key(val)
+                if key is not None:
+                    item.setData(SORT_ROLE, key)
+                if c == 0:
+                    # Số dòng THẬT trong sheet - tra ngược dòng bảng theo số
+                    # này (xem _table_row_map), không theo vị trí: bảng sắp
+                    # xếp/lọc được.
+                    item.setData(Qt.ItemDataRole.UserRole, rn)
+                self.tbl_preview.setItem(r, c, item)
+        self.tbl_preview.setSortingEnabled(True)
         self.edit_search.blockSignals(True)
         self.edit_search.clear()
         self.edit_search.blockSignals(False)
+        self.preview_filter.extra_predicate = None
+        self.preview_filter.apply()
+
+    def _table_row_map(self):
+        """Số dòng sheet -> vị trí dòng HIỆN TẠI trong bảng xem trước."""
+        out = {}
+        for r in range(self.tbl_preview.rowCount()):
+            item = self.tbl_preview.item(r, 0)
+            rn = item.data(Qt.ItemDataRole.UserRole) if item else None
+            if rn is not None:
+                out[rn] = r
+        return out
 
     def _fill_mapping_combos(self):
         guesses = validate1_logic.detect_columns(self._headers)
@@ -499,7 +506,6 @@ class ValidateSheetPanel(QWidget):
         self._fill_issues_table(issues)
         self._apply_preview_colors(issues)
         self._reset_row_filter()
-        self._reset_issue_nav()
 
         so_loi = sum(1 for it in issues if it["severity"] == "loi")
         so_canh_bao = len(issues) - so_loi
@@ -511,8 +517,6 @@ class ValidateSheetPanel(QWidget):
         else:
             self.lbl_summary.setText(f"{len(rows)} dòng dữ liệu thật{bo_qua}  —  không phát hiện vấn đề gì.")
         self.btn_export.setEnabled(bool(issues))
-        self.btn_prev_issue.setEnabled(bool(issues))
-        self.btn_next_issue.setEnabled(bool(issues))
         self.issues_changed.emit(so_loi, so_canh_bao)
 
     def _fill_issues_table(self, issues):
@@ -526,12 +530,14 @@ class ValidateSheetPanel(QWidget):
                 it["problem"], it["fix"],
             ]
             for c, val in enumerate(values):
-                item = QTableWidgetItem(val)
+                item = SortItem(val)
                 item.setBackground(mau)
                 if c == 0:
                     item.setData(Qt.ItemDataRole.UserRole, it["row"])
+                    item.setData(SORT_ROLE, float(it["row"]))  # dòng 9 trước dòng 10
                 self.tbl_issues.setItem(r, c, item)
         self.tbl_issues.setSortingEnabled(True)
+        self.issues_filter.apply()
         self.tbl_issues.resizeRowsToContents()
 
     def _apply_preview_colors(self, issues):
@@ -548,11 +554,12 @@ class ValidateSheetPanel(QWidget):
                     item.setData(Qt.ItemDataRole.ForegroundRole, None)
         # Tô cảnh báo trước, lỗi sau - để ô vừa lỗi vừa cảnh báo giữ màu lỗi
         # (nặng hơn) nếu 2 vấn đề cùng rơi vào 1 ô.
+        row_map = self._table_row_map()
         for severity, brush in (("canh_bao", _MAU_CHU_CANH_BAO), ("loi", _MAU_CHU_LOI)):
             for it in issues:
                 if it["severity"] != severity or not it.get("column"):
                     continue
-                table_row = self._row_to_table_row.get(it["row"])
+                table_row = row_map.get(it["row"])
                 if table_row is None:
                     continue
                 for part in it["column"].split(" / "):
@@ -564,9 +571,10 @@ class ValidateSheetPanel(QWidget):
                         item.setForeground(brush)
 
     def _on_preview_row_clicked(self, row, _col):
-        if row < 0 or row >= len(self._row_numbers):
-            return
-        self._show_row_detail(self._row_numbers[row])
+        item = self.tbl_preview.item(row, 0)
+        rn = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if rn is not None:
+            self._show_row_detail(rn)
 
     def _show_row_detail(self, row_number):
         if not self._current_issues:
@@ -595,13 +603,15 @@ class ValidateSheetPanel(QWidget):
             self._sync_preview_to_row(row_number)
 
     def _sync_preview_to_row(self, row_number):
-        table_row = self._row_to_table_row.get(row_number)
+        table_row = self._table_row_map().get(row_number)
         if table_row is None:
             return
         if self.tbl_preview.isRowHidden(table_row):
-            # Dòng đang bị ô tìm kiếm ẩn đi - bỏ lọc để chắc chắn thấy được,
-            # đúng tinh thần "xem đầy đủ dữ liệu" của tính năng này.
+            # Dòng đang bị ô tìm kiếm/lọc cột ẩn đi - bỏ lọc để chắc chắn thấy
+            # được, đúng tinh thần "xem đầy đủ dữ liệu" của tính năng này.
             self.edit_search.clear()
+            if self.tbl_preview.isRowHidden(table_row):
+                self.preview_filter.clear_all()
         self.tbl_preview.selectRow(table_row)
         preview_item = self.tbl_preview.item(table_row, 0)
         if preview_item is not None:
@@ -618,67 +628,17 @@ class ValidateSheetPanel(QWidget):
     # ---------------- tìm kiếm trong bảng xem trước ----------------
     def _on_search_changed(self, text):
         text = text.strip().lower()
-        for r in range(self.tbl_preview.rowCount()):
-            if not text:
-                self.tbl_preview.setRowHidden(r, False)
-                continue
-            match = False
+
+        def _match(r):
             for c in range(self.tbl_preview.columnCount()):
                 item = self.tbl_preview.item(r, c)
                 if item is not None and text in item.text().lower():
-                    match = True
-                    break
-            self.tbl_preview.setRowHidden(r, not match)
+                    return True
+            return False
 
-    # ---------------- duyệt qua từng lỗi ----------------
-    def _reset_issue_nav(self):
-        self._issue_nav_index = -1
-        self.lbl_nav.setText("")
-
-    def _on_prev_issue(self):
-        self._step_issue(-1)
-
-    def _on_next_issue(self):
-        self._step_issue(1)
-
-    def _step_issue(self, direction):
-        if not self._current_issues:
-            return
-        n = len(self._current_issues)
-        if self._issue_nav_index < 0:
-            self._issue_nav_index = 0 if direction > 0 else n - 1
-        else:
-            self._issue_nav_index = (self._issue_nav_index + direction) % n
-        self._goto_issue(self._issue_nav_index)
-
-    def _goto_issue(self, index):
-        # Đang lọc bảng lỗi theo 1 dòng (xem _show_row_detail) thì bỏ lọc
-        # trước, để chọn đúng theo chỉ mục trong self._current_issues.
-        if self.tbl_issues.rowCount() != len(self._current_issues):
-            self._fill_issues_table(self._current_issues)
-            self._reset_row_filter()
-        it = self._current_issues[index]
-        visual_row = self._find_issue_visual_row(it)
-        if visual_row is not None:
-            self.tbl_issues.selectRow(visual_row)
-            item = self.tbl_issues.item(visual_row, 0)
-            if item is not None:
-                self.tbl_issues.scrollToItem(item)
-        self._sync_preview_to_row(it["row"])
-        self.lbl_nav.setText(f"Lỗi {index + 1}/{len(self._current_issues)} — dòng {it['row']}")
-
-    def _find_issue_visual_row(self, issue):
-        """tbl_issues có thể đang sắp xếp khác thứ tự self._current_issues
-        (người dùng bấm vào tiêu đề cột để sắp xếp) - dò theo đúng dòng + nội
-        dung vấn đề thay vì dùng thẳng index, để luôn chọn đúng ô."""
-        for r in range(self.tbl_issues.rowCount()):
-            item = self.tbl_issues.item(r, 0)
-            if item is None or item.data(Qt.ItemDataRole.UserRole) != issue["row"]:
-                continue
-            problem_item = self.tbl_issues.item(r, 3)
-            if problem_item is not None and problem_item.text() == issue["problem"]:
-                return r
-        return None
+        # Kết hợp (VÀ) với lọc cột - TableFilter.apply ẩn/hiện 1 lần cho cả hai.
+        self.preview_filter.extra_predicate = _match if text else None
+        self.preview_filter.apply()
 
     # ---------------- xuất báo cáo ----------------
     def _on_export(self):
@@ -686,7 +646,10 @@ class ValidateSheetPanel(QWidget):
             return
         sheet_name = self.cbo_sheet.currentText()
         default_name = f"Validate_{sheet_name}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất dữ liệu + báo cáo lỗi", default_name, "Excel Files (*.xlsx)")
+        # Luôn xuất ra file MỚI - không bao giờ ghi đè file nguồn đang đọc.
+        path = ask_new_output_path(
+            self, "Xuất dữ liệu + báo cáo lỗi", [self.cbo_file.currentData()], default_name
+        )
         if not path:
             return
         # Dòng nào có ÍT NHẤT 1 lỗi (không tính cảnh báo) thì tô đỏ ở sheet dữ

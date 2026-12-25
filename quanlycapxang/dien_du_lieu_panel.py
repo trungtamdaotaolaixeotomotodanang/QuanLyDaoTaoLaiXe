@@ -40,7 +40,10 @@ from PySide6.QtWidgets import (
 
 import excel_validate
 import dien_du_lieu_logic as logic
-from excel_export import ReportWorkbook
+from column_toggle import ColumnToggle
+from excel_filter import SORT_ROLE, SortItem, TableFilter, raw_sort_key
+from excel_export import ReportWorkbook, ask_new_output_path
+from table_expand import add_expand_button
 from style import icon as _icon
 
 _MAU_CAN_DIEN = QColor("#fff1dc")  # cam nhạt - ô Giáo viên/Khóa còn trống, cần bấm chọn
@@ -109,7 +112,7 @@ class DienDuLieuPanel(QWidget):
         content = QWidget()
         outer = QVBoxLayout(content)
 
-        file_box = QGroupBox(f"Chọn file & sheet nguồn (mặc định: {self.default_file.name} / {self.default_sheet})")
+        file_box = QGroupBox(f"Chọn file && sheet nguồn (mặc định: {self.default_file.name} / {self.default_sheet})")
         file_layout = QVBoxLayout(file_box)
 
         row1 = QHBoxLayout()
@@ -172,7 +175,18 @@ class DienDuLieuPanel(QWidget):
         outer.addWidget(self.lbl_summary)
 
         self.tbl_result = QTableWidget()
+        # Lọc kiểu Excel (nút ▼) + sắp xếp - gắn TRƯỚC ColumnToggle (lọc thay
+        # header mới, ColumnToggle gắn menu chuột phải vào header đó).
+        self.result_filter = TableFilter(self.tbl_result)
+        # Bảng rất nhiều cột (cả file nguồn + 3 cột mới) - cho ẩn bớt cột
+        # trên màn hình; xuất Excel vẫn đủ (xem column_toggle.py).
+        self.col_toggle = ColumnToggle(self.tbl_result, "dien_du_lieu")
+        action_row.insertWidget(
+            action_row.count() - 1,
+            self.col_toggle.make_button(_icon(self, QStyle.StandardPixmap.SP_FileDialogListView)),
+        )
         self.tbl_result.setAlternatingRowColors(True)
+        self.tbl_result.setSortingEnabled(True)
         self.tbl_result.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tbl_result.cellClicked.connect(self._on_result_cell_clicked)
         self.tbl_result.cellChanged.connect(self._on_result_cell_changed)
@@ -181,6 +195,7 @@ class DienDuLieuPanel(QWidget):
             "xác định được - bấm vào ô đó để xem các khả năng khớp và chọn."
         )
         outer.addWidget(self.tbl_result, 1)
+        add_expand_button(self.tbl_result, "Kết quả điền dữ liệu")
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -201,7 +216,7 @@ class DienDuLieuPanel(QWidget):
                 key=lambda p: p.name.lower(),
             )
         for p in files:
-            self.cbo_file.addItem(p.name, str(p))
+            self.cbo_file.addItem(str(p), str(p))
         if not files:
             self.lbl_info.setText(
                 f"Không tìm thấy file Excel nào trong:\n{self.default_data_dir}\n"
@@ -226,7 +241,7 @@ class DienDuLieuPanel(QWidget):
             return
         idx = self.cbo_file.findData(path)
         if idx < 0:
-            self.cbo_file.insertItem(0, Path(path).name, path)
+            self.cbo_file.insertItem(0, str(Path(path)), path)
             idx = 0
         self.cbo_file.setCurrentIndex(idx)
 
@@ -360,26 +375,42 @@ class DienDuLieuPanel(QWidget):
         # _on_result_cell_changed (dành cho người dùng gõ tay) hàng trăm lần
         # vô ích lúc setItem().
         self.tbl_result.blockSignals(True)
+        self.tbl_result.setSortingEnabled(False)
+        self.result_filter.clear_all()  # dữ liệu mới -> bỏ lọc cột cũ
         self.tbl_result.setColumnCount(len(self._output_headers))
         self.tbl_result.setHorizontalHeaderLabels(self._output_headers)
         self.tbl_result.setRowCount(len(self._source_rows))
 
         for r, row in enumerate(self._source_rows):
             for c in range(n_kept):
-                item = QTableWidgetItem(_preview_text(row[c]))
+                item = SortItem(_preview_text(row[c]))
                 item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
+                key = raw_sort_key(row[c])
+                if key is not None:
+                    item.setData(SORT_ROLE, key)
                 self.tbl_result.setItem(r, c, item)
 
             gv, khoa = fill_values[r]
             self._set_fillable_cell(r, self._gv_col, gv or "")
             self._set_fillable_cell(r, self._khoa_col, khoa or "")
             self._set_fillable_cell(r, self._sp_col, "", can_be_empty_without_color=True)
+            # Vị trí GỐC của dòng (thứ tự trong file nguồn) - bảng sắp xếp/lọc
+            # được nên phải tra gợi ý/xuất file theo số này, không theo vị trí.
+            self.tbl_result.item(r, self._gv_col).setData(Qt.ItemDataRole.UserRole, r)
 
+        self.tbl_result.setSortingEnabled(True)
         self.tbl_result.blockSignals(False)
+        self.result_filter.apply()
+        self.col_toggle.apply()
         self.tbl_result.resizeRowsToContents()
 
+    def _src_index(self, row):
+        """Vị trí gốc (trong file nguồn) của dòng đang nằm ở `row` trên bảng."""
+        item = self.tbl_result.item(row, self._gv_col)
+        return item.data(Qt.ItemDataRole.UserRole) if item else None
+
     def _set_fillable_cell(self, row, col, text, can_be_empty_without_color=False):
-        item = QTableWidgetItem(text)
+        item = SortItem(text)
         item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable)
         if not text and not can_be_empty_without_color:
             item.setBackground(_MAU_CAN_DIEN)
@@ -404,9 +435,10 @@ class DienDuLieuPanel(QWidget):
         item = self.tbl_result.item(row, col)
         if item is None or item.text().strip():
             return  # đã có giá trị - không mở hộp thoại, để sửa tay bình thường
-        if row >= len(self._candidates_by_row):
+        src = self._src_index(row)
+        if src is None or src >= len(self._candidates_by_row):
             return
-        candidates = self._candidates_by_row[row]
+        candidates = self._candidates_by_row[src]
         if not candidates:
             QMessageBox.information(
                 self, "Không tìm thấy",
@@ -417,19 +449,27 @@ class DienDuLieuPanel(QWidget):
         dialog = _CandidateDialog(candidates, parent=self)
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.selected:
             c = dialog.selected
-            self.tbl_result.item(row, self._gv_col).setText(c["giao_vien"])
-            self.tbl_result.item(row, self._khoa_col).setText(c["khoa_lop"])
+            # Lấy CẢ 2 ô trước rồi mới đổi chữ - đang sắp theo cột Giáo viên
+            # thì đổi ô đầu xong dòng có thể nhảy chỗ khác, `row` hết đúng.
+            gv_item = self.tbl_result.item(row, self._gv_col)
+            khoa_item = self.tbl_result.item(row, self._khoa_col)
+            gv_item.setText(c["giao_vien"])
+            khoa_item.setText(c["khoa_lop"])
 
     # ---------------- xuất Excel ----------------
     def _on_export(self):
         if not self._output_headers:
             return
         default_name = f"DienDuLieu_{self.cbo_sheet.currentText()}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
-        path, _ = QFileDialog.getSaveFileName(self, "Xuất Excel", default_name, "Excel Files (*.xlsx)")
+        # Luôn xuất ra file MỚI - không bao giờ ghi đè file nguồn đang đọc.
+        path = ask_new_output_path(self, "Xuất Excel", [self.cbo_file.currentData()], default_name)
         if not path:
             return
         rows_out, highlight = [], []
-        for r in range(self.tbl_result.rowCount()):
+        # Xuất ĐỦ mọi dòng (kể cả dòng đang bị lọc ẩn) theo đúng THỨ TỰ GỐC của
+        # file nguồn - sắp xếp/lọc trên bảng chỉ để xem cho tiện.
+        order = sorted(range(self.tbl_result.rowCount()), key=lambda r: self._src_index(r) or 0)
+        for r in order:
             row_vals = [self.tbl_result.item(r, c).text() for c in range(self.tbl_result.columnCount())]
             rows_out.append(row_vals)
             gv_missing = not row_vals[self._gv_col].strip()

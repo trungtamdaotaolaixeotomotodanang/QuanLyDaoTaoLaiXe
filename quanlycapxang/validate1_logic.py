@@ -2,7 +2,7 @@
 validate2.py (sheet PETROLIMEX + NLDACAP) - đối chiếu các cột do người dùng
 tự gõ tay (giáo viên quản lý/khóa-lớp/biển số/ngày cấp) với dữ liệu khóa/
 giáo viên/xe trong docs/cap_xang_data.json (qua CapXangModel) - KHÁC với tab
-"XÁC THỰC EXCEL" (excel_validate.py) ở chỗ:
+"XÁC THỰC DỮ LIỆU" (excel_validate.py) ở chỗ:
 
 - excel_validate.cross_reference_issues() đối chiếu TỪNG cột riêng lẻ (giáo
   viên lạ? khóa lạ? biển số lạ?) - không biết 3 ô đó có KHỚP VỚI NHAU không

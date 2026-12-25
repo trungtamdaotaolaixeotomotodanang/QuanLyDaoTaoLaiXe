@@ -24,6 +24,7 @@ quanlygiaovien/tab_tra_cuu.py):
 import re
 from datetime import date
 from itertools import repeat
+from pathlib import Path
 
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
@@ -133,3 +134,59 @@ def _autofit_columns(ws, min_width=8, max_width=45, start_row=1):
             width = max(width, len(text))
         # +3 cho nút lọc của Table ở dòng tiêu đề khỏi đè lên chữ
         ws.column_dimensions[letter].width = min(max(width + 3, min_width), max_width)
+
+
+def ask_new_output_path(parent, title, input_paths, file_name):
+    """Hộp thoại "Lưu thành" cho file Excel XUẤT RA - luôn là file MỚI, KHÔNG
+    bao giờ ghi đè file input (file nguồn người dùng đang mở để đọc):
+    - Gợi ý sẵn thư mục của file input đầu tiên + file_name; trùng tên file
+      đã có thì tự thêm _2, _3... để mặc định không đè file nào.
+    - Người dùng tự chọn trúng 1 file input thì báo và hỏi lại tên khác.
+    Trả về đường dẫn (str) hoặc None nếu bấm Hủy."""
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    inputs = [Path(p).resolve() for p in input_paths if p]
+    folder = inputs[0].parent if inputs else Path.cwd()
+    suggest = folder / file_name
+    n = 2
+    while suggest.exists():
+        suggest = folder / f"{Path(file_name).stem}_{n}{Path(file_name).suffix}"
+        n += 1
+    while True:
+        path, _ = QFileDialog.getSaveFileName(parent, title, str(suggest), "Excel Files (*.xlsx)")
+        if not path:
+            return None
+        if Path(path).resolve() not in inputs:
+            return path
+        QMessageBox.warning(
+            parent, "Trùng file nguồn",
+            f"Không được lưu đè lên file nguồn đang đọc:\n{path}\n\nHãy đặt tên file khác (file mới).",
+        )
+
+
+_LAST_DIR_KEY = "export/last_dir"
+
+
+def ask_report_path(parent, title, file_name):
+    """Hộp thoại "Lưu thành" cho báo cáo Excel KHÔNG có file nguồn (tab CẤP
+    XĂNG/ĐỊNH MỨC XĂNG/TỔNG HỢP) - gợi ý thư mục lần xuất trước (lần đầu:
+    Documents), tên trùng file đã có thì tự thêm _2, _3... để mặc định luôn
+    là file MỚI. Trả về đường dẫn (str) hoặc None nếu bấm Hủy."""
+    from PySide6.QtCore import QSettings, QStandardPaths
+    from PySide6.QtWidgets import QFileDialog
+
+    settings = QSettings("QuanLyCapXang", "QuanLyCapXang")
+    folder = Path(settings.value(_LAST_DIR_KEY, "") or
+                  QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or Path.home())
+    if not folder.is_dir():
+        folder = Path.home()
+    suggest = folder / file_name
+    n = 2
+    while suggest.exists():
+        suggest = folder / f"{Path(file_name).stem}_{n}{Path(file_name).suffix}"
+        n += 1
+    path, _ = QFileDialog.getSaveFileName(parent, title, str(suggest), "Excel Files (*.xlsx)")
+    if not path:
+        return None
+    settings.setValue(_LAST_DIR_KEY, str(Path(path).parent))
+    return path

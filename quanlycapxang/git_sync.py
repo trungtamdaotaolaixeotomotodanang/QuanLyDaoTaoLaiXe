@@ -7,6 +7,7 @@
 
 Cùng cơ chế/lý do với quanlygiaovien/git_publish.py - xem file đó để biết
 chi tiết (--autostash, vì sao cần _CREATE_NO_WINDOW khi đóng gói .exe...)."""
+import hashlib
 import subprocess
 import sys
 
@@ -84,18 +85,53 @@ def sync_from_remote():
     rebase = _run(["rebase", "--autostash", f"origin/{branch}"])
     if rebase.returncode != 0:
         _run(["rebase", "--abort"])
-        return False, (
-            "Có xung đột khi gộp (không tự gộp được) - đã hủy gộp. Chi "
-            "tiết:\n" + rebase.stderr
-        )
+        return False, CONFLICT_MSG + " Chi tiết kỹ thuật:\n" + rebase.stderr
     return True, ""
+
+
+# Đầu câu báo lỗi khi rebase xung đột (2 máy cùng sửa 1 file) - main.py dò
+# chữ này (is_conflict) để báo đỏ rõ ràng thay vì bỏ qua âm thầm như lỗi mạng.
+CONFLICT_MSG = (
+    "Dữ liệu trên máy này XUNG ĐỘT với dữ liệu máy khác vừa đẩy lên GitHub "
+    "(không tự gộp được) - đã hủy gộp, dữ liệu máy này vẫn còn nguyên."
+)
+
+
+def is_conflict(message):
+    return (message or "").startswith(CONFLICT_MSG)
+
+
+def _has_unpushed_commits():
+    """Còn commit ở máy này chưa đẩy lên (vd lần đẩy trước thất bại vì mất
+    mạng/xung đột) - để push_shared_data không báo "không có gì thay đổi"
+    rồi bỏ quên chúng."""
+    r = _run(["rev-list", "--count", "@{u}..HEAD"])
+    try:
+        return r.returncode == 0 and int(r.stdout.strip() or 0) > 0
+    except ValueError:
+        return False
+
+
+DATA_FILES = ["docs/cap_xang_data.json"]  # + FILES_TO_PUSH (xem data_signature)
+
+
+def data_signature():
+    """Dấu vân tay NỘI DUNG các file dữ liệu app đọc - main.py so trước/sau
+    mỗi lần sync/push, chỉ nạp lại + vẽ lại các tab khi thật sự có dữ liệu
+    mới (tránh xóa mất form người dùng đang nhập dở mỗi 10 phút)."""
+    h = hashlib.sha1()
+    for rel in DATA_FILES + FILES_TO_PUSH:
+        path = REPO_ROOT / rel
+        h.update(rel.encode())
+        if path.exists():
+            h.update(path.read_bytes())
+    return h.hexdigest()
 
 
 FILES_TO_PUSH = [
     "shared_data/phieu_cap_xang.json",
     "shared_data/dinh_muc_xang.json",
     "shared_data/dinh_muc_override.json",
-    "shared_data/khoa_hoc_them.json",
 ]
 
 
@@ -111,12 +147,12 @@ def push_shared_data(commit_message):
         return False, _friendly_message("add", add.stderr)
 
     status = _run(["status", "--porcelain", *existing])
-    if not status.stdout.strip():
+    if status.stdout.strip():
+        commit = _run(["commit", "-m", commit_message])
+        if commit.returncode != 0:
+            return False, _friendly_message("commit", commit.stderr)
+    elif not _has_unpushed_commits():
         return True, "Không có gì thay đổi so với lần đẩy lên trước."
-
-    commit = _run(["commit", "-m", commit_message])
-    if commit.returncode != 0:
-        return False, _friendly_message("commit", commit.stderr)
 
     # Kéo về + gộp trước khi đẩy lên, để tránh bị từ chối (non-fast-forward)
     # nếu máy khác vừa đẩy phiếu trước đó.

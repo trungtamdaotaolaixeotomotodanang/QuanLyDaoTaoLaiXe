@@ -1,5 +1,5 @@
 """Đọc + rà lỗi 1 sheet Excel BẤT KỲ (không cần biết trước cấu trúc) - dùng
-cho tab XÁC THỰC EXCEL:
+cho tab XÁC THỰC DỮ LIỆU:
 
 - list_sheets()/guess_header_row()/read_sheet(): đọc sheet, tự đoán dòng tiêu
   đề (các file cấp xăng thật trong data/ có file để tiêu đề ở dòng 1, có file

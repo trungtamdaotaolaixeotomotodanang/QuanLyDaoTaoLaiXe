@@ -1,7 +1,7 @@
 """Lưu trữ phiếu cấp xăng (shared_data/phieu_cap_xang.json) - sổ ghi mỗi lần
 THỰC TẾ cấp xăng cho giáo viên theo khóa học/xe, dùng cho tab CẤP XĂNG. Khác
-với fuel_norm.py (định mức - mức ĐƯỢC PHÉP cấp) và dinh_muc_xang.json (cache
-từ file Excel định mức) - file này là sổ nhập tay.
+với fuel_norm.py (định mức - mức ĐƯỢC PHÉP cấp) và dinh_muc_xang.json (định
+mức gốc) - file này là sổ nhập tay.
 
 Nằm trong shared_data/ (cố định theo REPO_ROOT, không theo APP_DIR - xem
 quanlygiaovien/publish_data.py để biết lý do) để đồng bộ được qua git giữa

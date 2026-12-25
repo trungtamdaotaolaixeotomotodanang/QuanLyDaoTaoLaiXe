@@ -38,34 +38,43 @@ BKEHDMST_FILE = DATA_DIR / "BKeHDMST.xlsx"
 # Không còn nút bấm tay - cứ 10 phút tự kiểm tra GitHub có gì mới 1 lần (xem
 # MainWindow._queue_sync), cộng với lúc mở app (QTimer.singleShot(0, ...)).
 _SYNC_INTERVAL_MS = 10 * 60 * 1000
+# Đẩy lên thất bại (mất mạng...) -> tự thử lại sau từng ấy (và mỗi lượt sync
+# định kỳ cũng thử lại), không đợi tới lần thêm/sửa phiếu kế tiếp.
+_PUSH_RETRY_MS = 2 * 60 * 1000
 
 
 class _SyncWorker(QThread):
     """Chạy git_sync.sync_from_remote() ở thread riêng để không treo UI -
     xem MainWindow._queue_sync."""
 
-    finished_result = Signal(bool, str)
+    # (ok, message, changed) - changed: nội dung file dữ liệu có đổi không
+    # (git_sync.data_signature trước/sau) - chỉ khi đổi mới vẽ lại các tab.
+    finished_result = Signal(bool, str, bool)
 
     def run(self):
+        before = git_sync.data_signature()
         try:
             ok, message = git_sync.sync_from_remote()
         except Exception as exc:
             ok, message = False, str(exc)
-        self.finished_result.emit(ok, message)
+        self.finished_result.emit(ok, message, git_sync.data_signature() != before)
 
 
 class _PushWorker(QThread):
     """Chạy git_sync.push_shared_data() ở thread riêng - xem
     MainWindow._queue_push."""
 
-    finished_result = Signal(bool, str)
+    finished_result = Signal(bool, str, bool)  # như _SyncWorker
 
     def run(self):
+        # push_shared_data kéo về + gộp trước khi đẩy - dữ liệu máy khác có
+        # thể về theo luôn, nên cũng báo changed như _SyncWorker.
+        before = git_sync.data_signature()
         try:
             ok, message = git_sync.push_shared_data("Cập nhật phiếu/định mức cấp xăng")
         except Exception as exc:
             ok, message = False, str(exc)
-        self.finished_result.emit(ok, message)
+        self.finished_result.emit(ok, message, git_sync.data_signature() != before)
 
 
 class MainWindow(QMainWindow):
@@ -99,7 +108,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
         tabs.addTab(self.tab_xac_thuc, "XÁC THỰC DỮ LIỆU")
         tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
-        tabs.addTab(self.tab_nhap_so_tay, "NHẬP PHIẾU TỪ SỔ TAY")
+        tabs.addTab(self.tab_nhap_so_tay, "XÁC THỰC && NHẬP PHIẾU")
 
         # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
         # nút bấm - chỉ giữ 1 dòng chữ báo nếu có sự cố (vd mất mạng khiến đẩy
@@ -124,17 +133,20 @@ class MainWindow(QMainWindow):
         self._git_worker = None
         self._dang_cho_sync = False
         self._dang_cho_push = False
+        self._loi_push = ""  # lỗi lần đẩy gần nhất ("" = ổn)
+        self._loi_xung_dot = ""  # lỗi xung đột lần sync gần nhất
+        self._push_retry_timer = QTimer(self)
+        self._push_retry_timer.setSingleShot(True)
+        self._push_retry_timer.setInterval(_PUSH_RETRY_MS)
+        self._push_retry_timer.timeout.connect(self._queue_push)
 
         # Thêm/sửa/xóa phiếu hoặc định mức ở tab CẤP XĂNG/TỔNG HỢP CẤP XĂNG/
-        # NHẬP PHIẾU TỪ SỔ TAY -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
+        # XÁC THỰC & NHẬP PHIẾU -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
         # _queue_push).
         self.tab_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
-        # Khóa thêm/sửa/xóa -> combobox khóa/xe ở CẤP XĂNG và bảng định mức
-        # phải thấy ngay (tab KHÓA HỌC đã model.reload() trước khi phát).
-        self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
 
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
@@ -145,7 +157,7 @@ class MainWindow(QMainWindow):
         self._sync_timer.start()
 
     def _on_nhap_so_tay_doi(self):
-        """Vừa nhập phiếu từ tab NHẬP PHIẾU TỪ SỔ TAY - 3 tab kia đọc thẳng
+        """Vừa nhập phiếu từ tab XÁC THỰC & NHẬP PHIẾU - 3 tab kia đọc thẳng
         cap_xang_store từ đĩa mỗi lần render() nên không cần refresh() để
         THẤY phiếu mới, nhưng vẫn phải gọi để các bảng ĐANG HIỆN TRÊN MÀN
         HÌNH vẽ lại ngay (không đợi người dùng tự chuyển tab qua lại)."""
@@ -157,6 +169,8 @@ class MainWindow(QMainWindow):
     # ---------------- hàng đợi git (sync kéo về / push đẩy lên) ----------------
     def _queue_sync(self):
         self._dang_cho_sync = True
+        if self._loi_push:
+            self._dang_cho_push = True  # còn dữ liệu chưa đẩy lên được - thử lại luôn
         self._run_git_queue()
 
     def _queue_push(self):
@@ -170,37 +184,58 @@ class MainWindow(QMainWindow):
             self._dang_cho_push = False
             worker = _PushWorker()
             self._git_worker = worker
-            worker.finished_result.connect(lambda ok, msg: self._on_git_done("push", ok, msg))
+            worker.finished_result.connect(lambda ok, msg, changed: self._on_git_done("push", ok, msg, changed))
             worker.start()
         elif self._dang_cho_sync:
             self._dang_cho_sync = False
             worker = _SyncWorker()
             self._git_worker = worker
-            worker.finished_result.connect(lambda ok, msg: self._on_git_done("sync", ok, msg))
+            worker.finished_result.connect(lambda ok, msg, changed: self._on_git_done("sync", ok, msg, changed))
             worker.start()
 
-    def _on_git_done(self, kind, ok, message):
+    def _on_git_done(self, kind, ok, message, changed):
         self._git_worker = None
+        if changed:
+            # CHỈ vẽ lại khi dữ liệu thật sự đổi (máy khác đẩy phiếu/khóa mới)
+            # - mỗi lần refresh() là 1 lần đụng vào form đang nhập dở.
+            self.model.reload()
+            self.tab_dinh_muc_xang.refresh()
+            self.tab_cap_xang.refresh()
+            self.tab_tong_hop_cap_xang.refresh()
+            self.tab_khoa_hoc.refresh()
         if kind == "sync":
+            # Lỗi mạng lúc tự sync - BỎ QUA ÂM THẦM ("best-effort"), lượt 10
+            # phút sau tự thử lại. Riêng XUNG ĐỘT thì không tự hết - báo đỏ.
             if ok:
-                self.model.reload()
-                self.tab_dinh_muc_xang.refresh()
-                self.tab_cap_xang.refresh()
-                self.tab_tong_hop_cap_xang.refresh()
-                self.tab_khoa_hoc.refresh()
-            # Lỗi lúc tự sync (vd mất mạng) - BỎ QUA ÂM THẦM, đúng kiểu
-            # "best-effort": còn lượt định kỳ 10 phút sau tự thử lại.
+                self._loi_xung_dot = ""
+            elif git_sync.is_conflict(message):
+                self._loi_xung_dot = message
         else:  # push
             if ok:
-                self.lbl_trang_thai.setText("")
+                self._loi_push = ""
+                self._loi_xung_dot = ""
             else:
-                self.lbl_trang_thai.setText(
-                    "⚠ Không tự đẩy phiếu/định mức lên GitHub được (xem chi tiết) - "
-                    "dữ liệu vẫn được lưu ở máy này, app sẽ tự thử lại."
-                )
-                self.lbl_trang_thai.setToolTip(message)
+                self._loi_push = message
+                self._push_retry_timer.start()
+        self._cap_nhat_trang_thai()
         self._run_git_queue()
 
+    def _cap_nhat_trang_thai(self):
+        if self._loi_xung_dot or (self._loi_push and git_sync.is_conflict(self._loi_push)):
+            self.lbl_trang_thai.setText(
+                "⚠ Dữ liệu máy này XUNG ĐỘT với máy khác trên GitHub, chưa đồng bộ được - "
+                "dữ liệu vẫn được lưu ở máy này. Liên hệ bộ phận quản trị phần mềm (rê chuột để xem chi tiết)."
+            )
+            self.lbl_trang_thai.setToolTip(self._loi_xung_dot or self._loi_push)
+        elif self._loi_push:
+            self.lbl_trang_thai.setText(
+                "⚠ Không tự đẩy phiếu/định mức lên GitHub được (rê chuột để xem chi tiết) - "
+                "dữ liệu vẫn được lưu ở máy này, app tự thử lại sau 2 phút."
+            )
+            self.lbl_trang_thai.setToolTip(self._loi_push)
+        else:
+            self.lbl_trang_thai.setText("")
+            self.lbl_trang_thai.setToolTip("")
 
 def main():
     app = QApplication(sys.argv)
