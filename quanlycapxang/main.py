@@ -123,8 +123,9 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_dinh_muc_xang, "ĐỊNH MỨC XĂNG")
         tabs.addTab(self.tab_tong_hop_cap_xang, "TỔNG HỢP CẤP XĂNG")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
-        tabs.addTab(self.tab_xac_thuc, "XÁC THỰC DỮ LIỆU")
         tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
+        # 2 tab xác thực để cuối cùng.
+        tabs.addTab(self.tab_xac_thuc, "XÁC THỰC DỮ LIỆU")
         tabs.addTab(self.tab_nhap_so_tay, "XÁC THỰC && NHẬP PHIẾU")
 
         # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
@@ -164,6 +165,7 @@ class MainWindow(QMainWindow):
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
+        self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
 
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
@@ -186,6 +188,14 @@ class MainWindow(QMainWindow):
         # Best-effort như sync định kỳ: lỗi mạng thì bỏ qua, lần mở app sau
         # (hoặc app quản lý giáo viên) tự lấy lại. Chỉ ghi lại để rê chuột xem.
         self._loi_data_repo = "" if result["ok"] else result["message"]
+
+    def _on_khoa_hoc_doi(self):
+        """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính
+        theo số mới (vẽ lại) + đẩy lên GitHub cho máy khác."""
+        self.tab_dinh_muc_xang.refresh()
+        self.tab_cap_xang.refresh()
+        self.tab_tong_hop_cap_xang.refresh()
+        self._queue_push()
 
     def _on_nhap_so_tay_doi(self):
         """Vừa nhập phiếu từ tab XÁC THỰC & NHẬP PHIẾU - 3 tab kia đọc thẳng

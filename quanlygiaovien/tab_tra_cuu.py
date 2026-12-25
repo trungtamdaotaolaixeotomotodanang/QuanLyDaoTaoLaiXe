@@ -4,7 +4,7 @@ from datetime import datetime
 from openpyxl import Workbook
 from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QCompleter,
     QComboBox,
@@ -26,6 +26,51 @@ from PySide6.QtWidgets import (
 import ket_qua_sat_hach
 import ket_qua_tot_nghiep
 import publish_data
+
+HOC_VIEN_COLUMNS = [
+    "Stt", "Họ và tên", "Ngày sinh", "Kết quả thi", "Ngày tốt nghiệp",
+    "Trượt TN", "Vắng TN", "Ghi chú các lần trượt/vắng TN",
+    "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
+]
+
+
+def load_exam_extras(model):
+    """Kết quả sát hạch (mọi lần thi, theo học viên) + các lần trượt/vắng thi
+    tốt nghiệp, ghép theo (họ tên, ngày sinh) - dùng chung cho bảng học viên
+    tab TRA CỨU và "Xuất báo cáo...". Đọc file kết quả thi tốt nghiệp lần
+    đầu mất hơn chục giây (file to) - bảng học viên gọi ở thread riêng
+    (_ExtrasWorker), lần sau có bộ nhớ đệm (ket_qua_tot_nghiep)."""
+    sources = publish_data.load_data_sources()
+    kqsh_records, _ = ket_qua_sat_hach.load_all(
+        sources.get("ket_qua_sat_hach_files", []), model.courses
+    )
+    truot_vang, _ = ket_qua_tot_nghiep.load_truot_vang(sources.get("ket_qua_thi_files", []))
+    return ket_qua_sat_hach.group_by_student(kqsh_records), truot_vang
+
+
+def exam_extra_values(hv, extras):
+    """-> [số lần trượt TN, số lần vắng TN, ghi chú trượt/vắng TN, kết quả
+    sát hạch, ghi chú các lần rớt sát hạch] của 1 học viên (rỗng nếu không có)."""
+    kqsh_by_student, truot_vang = extras
+    key = ket_qua_sat_hach.student_key(hv.get("ho_ten", ""), hv.get("ngay_sinh", ""))
+    so_truot, so_vang, ghi_chu_tn = ket_qua_tot_nghiep.summarize(truot_vang.get(key, []))
+    ket_qua_sh, ghi_chu_rot = ket_qua_sat_hach.summarize_attempts(kqsh_by_student.get(key, []))
+    return [so_truot or "", so_vang or "", ghi_chu_tn, ket_qua_sh, ghi_chu_rot]
+
+
+class _ExtrasWorker(QThread):
+    finished_result = Signal(object)  # (kqsh_by_student, truot_vang) hoặc None nếu lỗi
+
+    def __init__(self, model, parent=None):
+        super().__init__(parent)
+        self.model = model
+
+    def run(self):
+        try:
+            self.finished_result.emit(load_exam_extras(self.model))
+        except Exception:  # thiếu/hỏng file - bảng vẫn hiện, chỉ không có cột kết quả
+            self.finished_result.emit(None)
+
 
 RESULT_COLUMNS = ["Giáo viên", "Mã khóa", "Lớp", "Xe", "SĐT", "Số HV", "Thời gian học", "Tình trạng"]
 
@@ -98,8 +143,31 @@ class TraCuuTab(QWidget):
         super().__init__(parent)
         self.model = model
         self._current_rows = []
+        self._current_group = None
+        self._extras = None  # xem load_exam_extras - nạp nền, None = đang nạp
+        self._extras_worker = None
+        self._extras_pending = False
         self._build_ui()
         self._load_filters()
+        self._reload_extras()
+
+    def _reload_extras(self):
+        """Đọc lại kết quả sát hạch + trượt/vắng tốt nghiệp ở thread riêng,
+        xong thì vẽ lại bảng học viên đang hiện."""
+        if self._extras_worker is not None and self._extras_worker.isRunning():
+            self._extras_pending = True
+            return
+        self._extras_worker = _ExtrasWorker(self.model, self)
+        self._extras_worker.finished_result.connect(self._on_extras_loaded)
+        self._extras_worker.start()
+
+    def _on_extras_loaded(self, extras):
+        self._extras = extras or ({}, {})
+        if self._extras_pending:
+            self._extras_pending = False
+            self._reload_extras()
+        if self._current_group is not None:
+            self._render_hoc_vien(self._current_group)
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -174,10 +242,8 @@ class TraCuuTab(QWidget):
         self.detail_tabs = QTabWidget()
 
         self.tbl_hoc_vien = QTableWidget()
-        self.tbl_hoc_vien.setColumnCount(6)
-        self.tbl_hoc_vien.setHorizontalHeaderLabels(
-            ["Stt", "Họ và tên", "Ngày sinh", "Địa chỉ", "Kết quả thi", "Ngày tốt nghiệp"]
-        )
+        self.tbl_hoc_vien.setColumnCount(len(HOC_VIEN_COLUMNS))
+        self.tbl_hoc_vien.setHorizontalHeaderLabels(HOC_VIEN_COLUMNS)
         self.tbl_hoc_vien.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_hoc_vien.horizontalHeader().setStretchLastSection(True)
         self.tbl_hoc_vien.setSortingEnabled(True)
@@ -219,6 +285,7 @@ class TraCuuTab(QWidget):
         """Nạp lại danh sách giáo viên/khóa từ model (sau khi model.reload())
         - gọi sau khi tab CẬP NHẬT WEB đăng dữ liệu mới. Chạy lại tìm kiếm
         theo giáo viên đang chọn (nếu có) để bảng kết quả không bị cũ."""
+        self._reload_extras()  # file kết quả sát hạch/thi tốt nghiệp có thể vừa đổi
         teacher_text = self.cbo_teacher.currentText().strip()
         self._load_filters()
         if teacher_text:
@@ -310,13 +377,19 @@ class TraCuuTab(QWidget):
         self._render_hoc_vien(r["group"])
 
     def _render_hoc_vien(self, group):
+        self._current_group = group
         hoc_vien = group.get("hoc_vien", [])
         self.tbl_hoc_vien.setSortingEnabled(False)
         self.tbl_hoc_vien.setRowCount(len(hoc_vien))
         for row, hv in enumerate(hoc_vien):
+            if self._extras is None:
+                extra = ["", "", "(đang tải...)", "(đang tải...)", ""]
+            else:
+                extra = exam_extra_values(hv, self._extras)
             values = [
-                str(hv["stt"]), hv["ho_ten"], hv.get("ngay_sinh", ""), hv.get("dia_chi", ""),
+                str(hv["stt"]), hv["ho_ten"], hv.get("ngay_sinh", ""),
                 hv.get("ket_qua_thi", ""), hv.get("ngay_tot_nghiep", ""),
+                *[str(v) for v in extra], hv.get("dia_chi", ""),
             ]
             for col, val in enumerate(values):
                 self.tbl_hoc_vien.setItem(row, col, QTableWidgetItem(val))
@@ -352,15 +425,9 @@ class TraCuuTab(QWidget):
         wb.remove(wb.active)
         used_names = set()
 
-        # Kết quả sát hạch (DuLieuGTCC/KẾT QUẢ SÁT HẠCH) - ghép theo họ tên +
-        # ngày sinh, mọi lần thi của từng học viên (xem ket_qua_sat_hach.py).
-        kqsh_paths = publish_data.load_data_sources().get("ket_qua_sat_hach_files", [])
-        kqsh_records, _ = ket_qua_sat_hach.load_all(kqsh_paths, self.model.courses)
-        kqsh_by_student = ket_qua_sat_hach.group_by_student(kqsh_records)
-        # Các lần trượt/vắng thi tốt nghiệp (sheet TRƯỢT/VẮNG của file kết quả
-        # thi tốt nghiệp) - ghi cả khi học viên đã đạt sau đó.
-        ket_qua_thi_paths = publish_data.load_data_sources().get("ket_qua_thi_files", [])
-        truot_vang, _ = ket_qua_tot_nghiep.load_truot_vang(ket_qua_thi_paths)
+        # Kết quả sát hạch (mọi lần thi) + các lần trượt/vắng thi tốt nghiệp
+        # (ghi cả khi học viên đã đạt sau đó) - xem load_exam_extras.
+        extras = load_exam_extras(self.model)
 
         for idx, teacher in enumerate(self.model.all_teachers(), start=1):
             rows = self.model.search_by_teacher(teacher)
@@ -386,19 +453,11 @@ class TraCuuTab(QWidget):
                         hv_course_cols = [old[0], old[1]] + course_cols[2:]
                     else:
                         hv_course_cols = course_cols
-                    key = ket_qua_sat_hach.student_key(hv.get("ho_ten", ""), hv.get("ngay_sinh", ""))
-                    ket_qua_sh, ghi_chu_rot = ket_qua_sat_hach.summarize_attempts(
-                        kqsh_by_student.get(key, [])
-                    )
-                    so_truot, so_vang, ghi_chu_tn = ket_qua_tot_nghiep.summarize(
-                        truot_vang.get(key, [])
-                    )
                     ws.append(hv_course_cols + [
                         hv.get("ho_ten", ""), hv.get("ngay_sinh", ""),
                         hv.get("ghi_chu", ""), hv.get("ket_qua_thi", ""),
                         hv.get("ngay_tot_nghiep", ""),
-                        so_truot or "", so_vang or "", ghi_chu_tn,
-                        ket_qua_sh, ghi_chu_rot,
+                        *exam_extra_values(hv, extras),
                         hv.get("dia_chi", ""),
                     ])
             # Tên bảng KHÔNG được giống địa chỉ ô ("Tbl1" = ô cột TBL dòng 1)

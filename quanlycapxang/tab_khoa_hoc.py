@@ -1,10 +1,12 @@
-"""Tab KHÓA HỌC: CHỈ XEM các khóa trong docs/cap_xang_data.json (xuất bởi app
-quản lý giáo viên - nguồn khóa học DUY NHẤT, app này không thêm/sửa khóa).
-Muốn chỉnh định mức 1 khóa thì dùng "Sửa định mức..." ở tab CẤP XĂNG
-(override theo khóa/xe/giáo viên)."""
+"""Tab KHÓA HỌC: xem các khóa trong docs/cap_xang_data.json (xuất bởi app
+quản lý giáo viên - nguồn khóa học DUY NHẤT, app này không thêm/xóa khóa).
+Bảng chi tiết khóa: bấm đúp ô "Số HV" hoặc "Định mức (lít/HV)" để SỬA TAY
+riêng cho (khóa, xe, giáo viên, ca) đó (dinh_muc_override_store) - để trống
+là quay về số gốc. Mọi tab khác tính theo số đã sửa."""
 from datetime import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -12,8 +14,10 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QScrollArea,
     QSplitter,
     QTableWidget,
@@ -23,6 +27,7 @@ from PySide6.QtWidgets import (
 
 from table_expand import add_expand_button
 import attach_files
+import dinh_muc_override_store
 from excel_filter import SORT_ROLE as _SORT_ROLE
 from excel_filter import SortItem as _SortItem
 from excel_filter import TableFilter, num_sort_key
@@ -30,6 +35,8 @@ from excel_filter import TableFilter, num_sort_key
 LIST_COLUMNS = ["Mã khóa", "Lớp", "Từ ngày", "Đến ngày", "Trạng thái", "Số xe", "Số HV"]
 GROUP_COLUMNS = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)", "Tổng định mức (lít)"]
 _COL_GV, _COL_XE, _COL_CA, _COL_HV, _COL_DM, _COL_TONG = range(6)
+
+_MAU_SUA_TAY = QColor("#fff3b0")  # ô số đã sửa tay
 
 _COL_LIST_TU_NGAY = 2
 _TRANG_THAI_TAT_CA = "Tất cả"
@@ -56,6 +63,9 @@ def _ro_table(columns):
 
 
 class KhoaHocTab(QWidget):
+    # Vừa sửa tay số HV/định mức - main.py vẽ lại các tab khác + đẩy lên GitHub.
+    du_lieu_da_doi = Signal()
+
     def __init__(self, model, parent=None):
         super().__init__(parent)
         self.model = model
@@ -140,6 +150,7 @@ class KhoaHocTab(QWidget):
         # định trước đây làm tiêu đề "Số HV"/"Định mức" bị nút ▼ đè lên.
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(_COL_GV, QHeaderView.Stretch)
+        self.tbl_groups.cellDoubleClicked.connect(self._on_group_double_clicked)
         v.addWidget(self.tbl_groups, 1)
         add_expand_button(self.tbl_groups, "Giáo viên / xe của khóa")
         return self.box_detail
@@ -246,24 +257,25 @@ class KhoaHocTab(QWidget):
         self.box_detail.setTitle(f"Khóa {course['ma_khoa']} ({course.get('lop', '')})")
         self.lbl_info.setText(
             f"Từ {course.get('tu_ngay', '?')} đến {course.get('den_ngay', '?')} - "
-            f"{self.model.status_of(course)}. Chỉ xem; sửa định mức: bấm đúp ô Định mức/HV ở tab ĐỊNH MỨC XĂNG."
+            f"{self.model.status_of(course)}. Bấm đúp ô Số HV hoặc Định mức để sửa riêng cho "
+            "khóa này (để trống = về số gốc); ô tô vàng là số đã sửa tay."
         )
         tong_hv = 0
         tong_lit = 0.0
         thieu = False
         groups = course.get("groups", [])
+        overrides = dinh_muc_override_store.load()["overrides"]
         self.tbl_groups.setRowCount(len(groups))
         for r, g in enumerate(groups):
             hv = g.get("so_hoc_vien", 0) or 0
-            dm = g.get("dinh_muc")
-            if dm is None:
-                dm, _ = self.model.dinh_muc_of_group(g)
+            dm, dm_goc, ov = self.model.group_dinh_muc(course, g, overrides)
+            tong_co_dinh = (ov or {}).get("tong_lit")  # tổng sửa tay ở tab CẤP XĂNG
+            tong = tong_co_dinh if tong_co_dinh is not None else (hv * dm if dm is not None else None)
             tong_hv += hv
-            if dm is not None:
-                tong_lit += hv * dm
+            if tong is not None:
+                tong_lit += tong
             else:
                 thieu = True
-            tong = hv * dm if dm is not None else None
             values = [
                 (g.get("giao_vien", ""), None), (g.get("xe", ""), None), (g.get("ca", ""), None),
                 (str(hv), float(hv)), (_fmt_so(dm), num_sort_key(dm)),
@@ -273,6 +285,19 @@ class KhoaHocTab(QWidget):
                 item = _SortItem(text)
                 if key is not None:
                     item.setData(_SORT_ROLE, key)
+                if col == 0:
+                    item.setData(Qt.UserRole, (course["ma_khoa"], r))
+                if col == _COL_HV and g.get("so_hoc_vien_sua_tay"):
+                    item.setBackground(_MAU_SUA_TAY)
+                    item.setToolTip(f"Đã sửa tay - số gốc: {g.get('so_hoc_vien_goc', 0)} HV")
+                elif col == _COL_DM and ov and ov.get("dinh_muc") is not None:
+                    item.setBackground(_MAU_SUA_TAY)
+                    item.setToolTip(f"Đã sửa tay - định mức gốc: {_fmt_so(dm_goc) or 'chưa có'} lít/HV")
+                elif col == _COL_TONG and tong_co_dinh is not None:
+                    item.setBackground(_MAU_SUA_TAY)
+                    item.setToolTip("Tổng số lít sửa tay cố định (nút \"Sửa định mức...\" tab CẤP XĂNG)")
+                elif col in (_COL_HV, _COL_DM):
+                    item.setToolTip("Bấm đúp để sửa riêng cho khóa này")
                 self.tbl_groups.setItem(r, col, item)
         self.tbl_groups.setSortingEnabled(True)
         self.tbl_groups.col_filter.apply()
@@ -280,6 +305,107 @@ class KhoaHocTab(QWidget):
         if thieu:
             text += " (chưa tính dòng chưa có định mức)"
         self.lbl_tong.setText(text)
+
+
+    # ---------------- sửa tay số HV / định mức ----------------
+    def _on_group_double_clicked(self, row, col):
+        if col not in (_COL_HV, _COL_DM):
+            return
+        head = self.tbl_groups.item(row, 0)
+        ref = head.data(Qt.UserRole) if head else None
+        course = self._course_by_code(ref[0]) if ref else None
+        if course is None:
+            return
+        g = course["groups"][ref[1]]
+        ma_khoa, xe, gv, ca = course["ma_khoa"], g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", "")
+        ai = f"GV {gv} - xe {xe}" + (f" ({ca})" if ca else "") + f" - khóa {ma_khoa}"
+        if col == _COL_HV:
+            changed = self._sua_so_hv(course, g, ai)
+        else:
+            changed = self._sua_dinh_muc(course, g, ai)
+        if changed:
+            # Vẽ lại sau khi Qt xử lý xong sự kiện bấm đúp (bảng bị đổ lại).
+            QTimer.singleShot(0, self._render_list)
+            self.du_lieu_da_doi.emit()
+
+    def _ask_number(self, title, label, current):
+        text, ok = QInputDialog.getText(self, title, label, QLineEdit.Normal, current)
+        if not ok:
+            return None, False
+        return text.strip().replace(",", "."), True
+
+    def _sua_so_hv(self, course, g, ai):
+        goc = g.get("so_hoc_vien_goc", g.get("so_hoc_vien", 0))
+        text, ok = self._ask_number(
+            "Sửa số học viên",
+            f"Số học viên tính xăng của {ai}.\n"
+            f"Số gốc (từ app quản lý giáo viên): {goc} HV.\n\n"
+            "Nhập số mới (để trống = dùng lại số gốc):",
+            str(g.get("so_hoc_vien", 0)),
+        )
+        if not ok:
+            return False
+        args = (course["ma_khoa"], g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", ""))
+        if text == "":
+            if not g.get("so_hoc_vien_sua_tay"):
+                return False
+            self.model.clear_so_hoc_vien_override(*args)
+            return True
+        try:
+            moi = float(text)
+            if moi < 0 or moi != int(moi):
+                raise ValueError
+            moi = int(moi)
+        except ValueError:
+            QMessageBox.warning(self, "Số không hợp lệ", f"'{text}' không phải số học viên hợp lệ (số nguyên ≥ 0).")
+            return False
+        if moi == goc:
+            self.model.clear_so_hoc_vien_override(*args)  # trùng số gốc = bỏ sửa tay
+        elif moi != g.get("so_hoc_vien"):
+            self.model.set_so_hoc_vien_override(*args, moi)
+        else:
+            return False
+        return True
+
+    def _sua_dinh_muc(self, course, g, ai):
+        dm, goc, ov = self.model.group_dinh_muc(course, g)
+        canh_bao = ""
+        if ov and ov.get("tong_lit") is not None:
+            canh_bao = (f"\nLưu ý: đang dùng TỔNG định mức sửa tay {_fmt_so(ov['tong_lit'])} lít "
+                        "(tab CẤP XĂNG) - nhập định mức/HV sẽ thay cho tổng đó.\n")
+        text, ok = self._ask_number(
+            "Sửa định mức",
+            f"Định mức (lít/học viên) của {ai}.\n"
+            f"Định mức gốc (xe + giáo viên): {_fmt_so(goc) or 'chưa có'} lít/HV.\n{canh_bao}\n"
+            "Nhập định mức mới cho riêng khóa này (để trống = dùng lại định mức gốc):",
+            _fmt_so(dm),
+        )
+        if not ok:
+            return False
+        ma_khoa, xe, gv, ca = course["ma_khoa"], g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", "")
+        if text == "":
+            if not ov:
+                return False
+            self.model.clear_dinh_muc_override(ma_khoa, xe, gv, ca)
+            self.model.clear_dinh_muc_override(ma_khoa, xe, gv, "")  # cả mục chung (không ghi ca)
+            return True
+        try:
+            moi = float(text)
+            if moi < 0:
+                raise ValueError
+        except ValueError:
+            QMessageBox.warning(self, "Số không hợp lệ", f"'{text}' không phải số lít hợp lệ (vd 105 hoặc 106.5).")
+            return False
+        if goc is not None and abs(moi - goc) < 1e-9 and not (ov and ov.get("tong_lit") is not None):
+            if not ov:
+                return False
+            self.model.clear_dinh_muc_override(ma_khoa, xe, gv, ca)  # trùng gốc = bỏ sửa tay
+            self.model.clear_dinh_muc_override(ma_khoa, xe, gv, "")
+        elif dm is not None and abs(moi - dm) < 1e-9 and not (ov and ov.get("tong_lit") is not None):
+            return False
+        else:
+            self.model.set_dinh_muc_hv_override(ma_khoa, xe, gv, ca, moi)
+        return True
 
 
 def _ngay_sort_key(text):

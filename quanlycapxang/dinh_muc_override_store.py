@@ -16,6 +16,11 @@ tay định mức của thầy A không được ảnh hưởng tới phần c�
 đã có mã khóa trong key nên định mức sửa tay cũng tự nhiên khác nhau được
 giữa các khóa khác nhau, dù cùng 1 xe/giáo viên đó.
 
+Ngoài ra "so_hoc_vien": SỐ HỌC VIÊN sửa tay theo (khóa, xe, giáo viên, ca)
+- mục riêng (data["so_hoc_vien"]), độc lập với 2 kiểu định mức trên (sửa
+số HV không xóa định mức đã sửa và ngược lại) - bấm đúp ô "Số HV" ở tab
+KHÓA HỌC. CapXangModel áp số này thay số HV đọc từ cap_xang_data.json.
+
 Nằm trong shared_data/ (main.py tự đồng bộ qua git_sync.py) giống phieu_cap_xang.json/dinh_muc_xang.json, để máy khác cũng thấy
 đúng định mức đã sửa tay."""
 import json
@@ -43,9 +48,10 @@ def _key(ma_khoa, xe, giao_vien, ca=""):
 
 def load():
     if not STORE_FILE.exists():
-        return {"overrides": {}}
+        return {"overrides": {}, "so_hoc_vien": {}}
     data = json.loads(STORE_FILE.read_text(encoding="utf-8"))
     data.setdefault("overrides", {})
+    data.setdefault("so_hoc_vien", {})
     return data
 
 
@@ -98,4 +104,29 @@ def clear_override(ma_khoa, xe, giao_vien, ca=None):
             del data["overrides"][k]
     else:
         data["overrides"].pop(_key(ma_khoa, xe, giao_vien, ca), None)
+    _save(data)
+
+
+# ---------------- số học viên sửa tay ----------------
+def find_so_hoc_vien(so_hv_overrides, ma_khoa, xe, giao_vien, ca=""):
+    """Tra số HV sửa tay trong load()["so_hoc_vien"] -> mục {"so_hoc_vien",
+    ...} hoặc None. Ưu tiên mục riêng ca đó, không có thì mục chung."""
+    return (so_hv_overrides.get(_key(ma_khoa, xe, giao_vien, ca))
+            or so_hv_overrides.get(_key(ma_khoa, xe, giao_vien)))
+
+
+def set_so_hoc_vien(ma_khoa, xe, giao_vien, ca, so_hoc_vien, ghi_chu=""):
+    data = load()
+    data["so_hoc_vien"][_key(ma_khoa, xe, giao_vien, ca)] = {
+        "ma_khoa": ma_khoa, "xe": xe, "giao_vien": giao_vien, "ca": ca or "",
+        "so_hoc_vien": int(so_hoc_vien), "ghi_chu": ghi_chu.strip(),
+        "updated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    }
+    _save(data)
+
+
+def clear_so_hoc_vien(ma_khoa, xe, giao_vien, ca=""):
+    data = load()
+    data["so_hoc_vien"].pop(_key(ma_khoa, xe, giao_vien, ca), None)
+    data["so_hoc_vien"].pop(_key(ma_khoa, xe, giao_vien), None)
     _save(data)

@@ -98,6 +98,7 @@ class CapXangModel:
             raw = {"generated_at": "", "courses": []}
         self.generated_at = raw.get("generated_at", "")
         self.courses = raw.get("courses", [])
+        self.apply_so_hoc_vien_overrides()
         self.all_teacher_names = set(raw.get("teachers", []))
         # Khóa học CHỈ lấy từ app quản lý giáo viên (không còn khóa thêm tay).
 
@@ -409,6 +410,43 @@ class CapXangModel:
         if val is not None:
             return val, "xe"
         return None, None
+
+    def apply_so_hoc_vien_overrides(self):
+        """Thay "so_hoc_vien" của từng nhóm (khóa, xe, giáo viên, ca) bằng số
+        SỬA TAY nếu có (dinh_muc_override_store - tab KHÓA HỌC). Số gốc giữ ở
+        "so_hoc_vien_goc"; nhóm đã sửa có "so_hoc_vien_sua_tay" = True. Gọi
+        lại được nhiều lần (luôn tính lại từ số gốc)."""
+        so_hv = dinh_muc_override_store.load()["so_hoc_vien"]
+        for c in self.courses:
+            for g in c.get("groups", []):
+                goc = g.setdefault("so_hoc_vien_goc", g.get("so_hoc_vien", 0) or 0)
+                ov = dinh_muc_override_store.find_so_hoc_vien(
+                    so_hv, c.get("ma_khoa", ""), g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", "")
+                ) if so_hv else None
+                g["so_hoc_vien"] = ov["so_hoc_vien"] if ov else goc
+                g["so_hoc_vien_sua_tay"] = bool(ov)
+
+    def set_so_hoc_vien_override(self, ma_khoa, xe, giao_vien, ca, so_hoc_vien):
+        dinh_muc_override_store.set_so_hoc_vien(ma_khoa, xe, giao_vien, ca, so_hoc_vien)
+        self.apply_so_hoc_vien_overrides()
+
+    def clear_so_hoc_vien_override(self, ma_khoa, xe, giao_vien, ca):
+        dinh_muc_override_store.clear_so_hoc_vien(ma_khoa, xe, giao_vien, ca)
+        self.apply_so_hoc_vien_overrides()
+
+    def group_dinh_muc(self, course, group, overrides=None):
+        """Định mức của 1 nhóm trong khóa, ĐÃ tính sửa tay theo khóa ->
+        (định mức lít/HV đang dùng, định mức gốc, override hoặc None).
+        overrides: dinh_muc_override_store.load()["overrides"] (đọc sẵn 1 lần)."""
+        if overrides is None:
+            overrides = dinh_muc_override_store.load()["overrides"]
+        goc, _ = self.dinh_muc_of_group(group)
+        ov = dinh_muc_override_store.find(
+            overrides, course.get("ma_khoa", ""), group.get("xe", ""),
+            group.get("giao_vien", ""), group.get("ca", ""),
+        )
+        dm = ov["dinh_muc"] if ov and ov.get("dinh_muc") is not None else goc
+        return dm, goc, ov
 
     def dinh_muc_of_group(self, group):
         """Định mức GỐC (lít/HV) của 1 nhóm giáo viên/xe trong khóa - tra theo
