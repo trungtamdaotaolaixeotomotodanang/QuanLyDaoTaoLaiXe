@@ -21,6 +21,7 @@ from style import apply_style
 from tab_cap_xang import CapXangTab
 from tab_dinh_muc_xang import DinhMucXangTab
 from tab_khoa_hoc import KhoaHocTab
+from tab_tong_hop_petrolimex import TongHopPetrolimexTab
 from tab_tong_hop_cap_xang import TongHopCapXangTab
 from validate_panel import ValidateSheetPanel
 
@@ -112,6 +113,7 @@ class MainWindow(QMainWindow):
         self.tab_cap_xang = CapXangTab(model)
         self.tab_tong_hop_cap_xang = TongHopCapXangTab(model)
         self.tab_khoa_hoc = KhoaHocTab(model)
+        self.tab_petrolimex = TongHopPetrolimexTab(model)
         # 3 tab gộp từ app XacThucCapXang cũ (nay chạy chung 1 process/1
         # CapXangModel với 3 tab trên, không còn là app/exe riêng).
         self.tab_xac_thuc = ValidateSheetPanel(model, IMPORT_DIR, LEDGER_FILE, "PETROLIMEX")
@@ -122,6 +124,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_cap_xang, "CẤP XĂNG")
         tabs.addTab(self.tab_dinh_muc_xang, "ĐỊNH MỨC XĂNG")
         tabs.addTab(self.tab_tong_hop_cap_xang, "TỔNG HỢP CẤP XĂNG")
+        tabs.addTab(self.tab_petrolimex, "TỔNG HỢP PETROLIMEX")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
         tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
         # 2 tab xác thực để cuối cùng.
@@ -188,6 +191,7 @@ class MainWindow(QMainWindow):
         # Best-effort như sync định kỳ: lỗi mạng thì bỏ qua, lần mở app sau
         # (hoặc app quản lý giáo viên) tự lấy lại. Chỉ ghi lại để rê chuột xem.
         self._loi_data_repo = "" if result["ok"] else result["message"]
+        self.tab_petrolimex.refresh()  # có thể vừa kéo về file sổ PETROLIMEX mới
 
     def _on_khoa_hoc_doi(self):
         """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính
@@ -244,6 +248,7 @@ class MainWindow(QMainWindow):
             self.tab_cap_xang.refresh()
             self.tab_tong_hop_cap_xang.refresh()
             self.tab_khoa_hoc.refresh()
+            self.tab_petrolimex.refresh()
         if kind == "sync":
             # Lỗi mạng lúc tự sync - BỎ QUA ÂM THẦM ("best-effort"), lượt 10
             # phút sau tự thử lại. Riêng XUNG ĐỘT thì không tự hết - báo đỏ.

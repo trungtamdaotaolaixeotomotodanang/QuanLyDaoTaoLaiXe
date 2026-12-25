@@ -167,6 +167,29 @@ def ask_new_output_path(parent, title, input_paths, file_name):
 _LAST_DIR_KEY = "export/last_dir"
 
 
+def new_report_path(file_name, folder=None):
+    """Đường dẫn file báo cáo MỚI (không hỏi): trong `folder` nếu có, không
+    thì thư mục lần xuất trước (lần đầu: Documents); trùng tên thì thêm
+    _2, _3... - không bao giờ ghi đè."""
+    from PySide6.QtCore import QSettings, QStandardPaths
+
+    if folder is not None:
+        folder = Path(folder)
+        folder.mkdir(parents=True, exist_ok=True)
+    else:
+        settings = QSettings("QuanLyCapXang", "QuanLyCapXang")
+        folder = Path(settings.value(_LAST_DIR_KEY, "") or
+                      QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation) or Path.home())
+    if not folder.is_dir():
+        folder = Path.home()
+    path = folder / file_name
+    n = 2
+    while path.exists():
+        path = folder / f"{Path(file_name).stem}_{n}{Path(file_name).suffix}"
+        n += 1
+    return str(path)
+
+
 def ask_report_path(parent, title, file_name):
     """Hộp thoại "Lưu thành" cho báo cáo Excel KHÔNG có file nguồn (tab CẤP
     XĂNG/ĐỊNH MỨC XĂNG/TỔNG HỢP) - gợi ý thư mục lần xuất trước (lần đầu:
