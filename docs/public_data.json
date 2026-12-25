@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T14:15:59",
+  "generated_at": "2026-12-25T14:49:12",
   "teachers": {
     "48002001": {
       "ten": "Nguyễn Anh Dương",
@@ -2320,7 +2320,7 @@
           "tu_ngay": "07/10/2026",
           "den_ngay": "26/12/2026",
           "xe": "43A90903",
-          "so_hoc_vien": 4,
+          "so_hoc_vien": 5,
           "hoc_vien": [
             {
               "ten": "TRẦN MAI PHƯƠNG THÙY",
@@ -2328,7 +2328,7 @@
               "ngay_tot_nghiep": ""
             },
             {
-              "ten": "PHAN NGHĨA (Bảo lưu)",
+              "ten": "PHAN NGHĨA (Bảo lưu (Chưa đạt LT))",
               "ket_qua_thi": "",
               "ngay_tot_nghiep": ""
             },
@@ -2635,7 +2635,7 @@
           "tu_ngay": "07/10/2026",
           "den_ngay": "26/12/2026",
           "xe": "43A81627",
-          "so_hoc_vien": 4,
+          "so_hoc_vien": 5,
           "hoc_vien": [
             {
               "ten": "NGUYỄN THỊ DUNG",
@@ -2658,7 +2658,7 @@
               "ngay_tot_nghiep": ""
             },
             {
-              "ten": "PHẠM THỊ KHÁNH HÀ (Bảo lưu)",
+              "ten": "PHẠM THỊ KHÁNH HÀ (Bảo lưu (Chưa đạt LT))",
               "ket_qua_thi": "",
               "ngay_tot_nghiep": ""
             }
@@ -2732,7 +2732,7 @@
           "tu_ngay": "02/10/2026",
           "den_ngay": "30/12/2026",
           "xe": "43C15870",
-          "so_hoc_vien": 7,
+          "so_hoc_vien": 8,
           "hoc_vien": [
             {
               "ten": "TRẦN HUỲNH LỘC",
@@ -2770,7 +2770,7 @@
               "ngay_tot_nghiep": ""
             },
             {
-              "ten": "TRẦN TẤT HOÀNG THIỆN (Bảo lưu)",
+              "ten": "TRẦN TẤT HOÀNG THIỆN (Bảo lưu (Chưa đạt LT))",
               "ket_qua_thi": "",
               "ngay_tot_nghiep": ""
             }
@@ -2881,7 +2881,7 @@
           "so_hoc_vien": 3,
           "hoc_vien": [
             {
-              "ten": "TRẦN ĐỖ PHÚ KHÁNH",
+              "ten": "TRẦN ĐỖ PHÚ KHÁNH (Bảo lưu (Chưa đạt LT))",
               "ket_qua_thi": "",
               "ngay_tot_nghiep": ""
             },
@@ -2891,7 +2891,7 @@
               "ngay_tot_nghiep": ""
             },
             {
-              "ten": "NGUYỄN HỮU VŨ",
+              "ten": "NGUYỄN HỮU VŨ (Bảo lưu (Chưa đạt LT))",
               "ket_qua_thi": "",
               "ngay_tot_nghiep": ""
             }

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T14:15:59",
+  "generated_at": "2026-12-25T14:49:12",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -780,13 +780,13 @@
           "giao_vien": "Nguyễn Bá Quýnh",
           "xe": "43A90903",
           "ca": "",
-          "so_hoc_vien": 4
+          "so_hoc_vien": 5
         },
         {
           "giao_vien": "Tạ Minh Thuận",
           "xe": "43A81627",
           "ca": "",
-          "so_hoc_vien": 4
+          "so_hoc_vien": 5
         },
         {
           "giao_vien": "Trần Quốc Khánh",
@@ -830,7 +830,7 @@
           "giao_vien": "Vương Văn Tiến",
           "xe": "43C15870",
           "ca": "",
-          "so_hoc_vien": 7
+          "so_hoc_vien": 8
         }
       ]
     },
