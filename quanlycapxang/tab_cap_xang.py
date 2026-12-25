@@ -5,12 +5,14 @@ có thể cấp nhiều lần: bấm "Cấp xăng" nhiều lần trong ngày, ho
 gộp "SỐ PHIẾUxSỐ LÍT, ..." trong 1 lần (xem parse_so_luong/_GHI_CHU_SO_LUONG
 - cú pháp này còn dùng lại ở tab TỔNG HỢP CẤP XĂNG, không được đổi chữ ký).
 
-Hiện "Định mức / Đã cấp / Còn lại" của đúng khóa+xe đang chọn, cho SỬA TAY
+Hiện "Định mức / Đã cấp / Còn lại" của giáo viên trong khóa đang chọn (theo
+xe phân công - cấp cho XE THAY THẾ khi xe phân công hư vẫn trừ vào định mức
+đó, xem CapXangModel.wallet_key_of), cho SỬA TAY
 "Tổng định mức" nếu số tính từ định mức gốc (dinh_muc_xang.json) không đúng
 thực tế (xem CapXangModel.set_dinh_muc_override/clear_dinh_muc_override).
 
-"Lịch sử các lần cấp trước" chỉ hiện đúng phiếu của bộ (giáo viên, khóa, xe)
-đang chọn (không phải mọi khóa/xe của giáo viên đó) - bấm 1 dòng để nạp lại
+"Lịch sử các lần cấp trước" hiện mọi phiếu của (giáo viên, khóa) đang chọn,
+mọi xe (cột Biển số cho biết xe nào) - bấm 1 dòng để nạp lại
 vào khối nhập phía trên mà sửa/xóa.
 
 Thay thế bản cũ (4 chế độ xem: Chi tiết + Tổng theo khóa/tuần/tháng dạng ma
@@ -156,6 +158,12 @@ def _parse_ngay(text):
         return datetime.strptime((text or "").strip(), "%d/%m/%Y").date()
     except ValueError:
         return None
+
+
+def _xe_dinh_muc(assignment):
+    """Xe PHÂN CÔNG dùng để tra định mức - khác assignment["xe"] (xe đang
+    cấp) khi đang cấp cho xe thay thế (xem _resolve_and_reload_detail)."""
+    return assignment.get("xe_dinh_muc") or assignment["xe"]
 
 
 def _vuot(allowance):
@@ -912,9 +920,9 @@ class CapXangTab(QWidget):
         # Không khớp đúng xe nào trong phân công (giáo viên, khóa) này - vẫn
         # CHO PHÉP cấp cho XE KHÁC nếu giáo viên có dạy khóa đó (chỉ khác xe -
         # xem _repopulate_xe_combo, combobox Biển số xe hiện TẤT CẢ xe, tô đỏ
-        # xe không chính thức) - vd xe quen hỏng, mượn tạm xe khác. Phiếu cấp
-        # theo xe "lạ" này sẽ hiện "mồ côi" (không khớp phân công) ở tab TỔNG
-        # HỢP CẤP XĂNG - đúng ý, để biết mà rà soát sau, không mất phiếu.
+        # xe không chính thức) - vd xe phân công hư, đổi tạm xe khác. Định mức
+        # tính theo GIÁO VIÊN trong khóa: phiếu cho xe thay thế vẫn trừ vào
+        # định mức của xe phân công (xem CapXangModel.wallet_key_of).
         base = next(
             (a for a in self._all_assignments
              if attach_files.normalize_name(a["giao_vien"]) == gv_norm and a["ma_khoa"] == khoa_ma),
@@ -928,7 +936,7 @@ class CapXangTab(QWidget):
             )
             return
 
-        self._current_assignment = {**base, "xe": xe}
+        self._current_assignment = {**base, "xe": xe, "xe_dinh_muc": base["xe"]}
         self._xe_override = True
         self._show_detail_content()
         self._reload_allowance_and_history()
@@ -945,16 +953,16 @@ class CapXangTab(QWidget):
         a = self._current_assignment
         if self._xe_override:
             self.lbl_xe_canh_bao.setText(
-                f"⚠ Đang cấp cho xe '{a['xe']}' - KHÁC xe chính thức phân công cho "
-                f"'{a['giao_vien']}' trong khóa {a['ma_khoa']} ({a['lop']}). Vẫn cho phép "
-                "cấp, nhưng KHÔNG tính được định mức/còn lại cho xe này, và phiếu sẽ hiện "
-                "ở mục \"không khớp phân công\" trong tab TỔNG HỢP CẤP XĂNG để rà soát sau."
+                f"⚠ Đang cấp cho xe thay thế '{a['xe']}' - xe phân công cho "
+                f"'{a['giao_vien']}' trong khóa {a['ma_khoa']} ({a['lop']}) là "
+                f"'{a['xe_dinh_muc']}'. Số lít vẫn tính vào định mức của giáo viên này "
+                "trong khóa (Định mức / Đã cấp / Còn lại bên dưới)."
             )
             self.lbl_xe_canh_bao.show()
         else:
             self.lbl_xe_canh_bao.hide()
         allowances = self.model.allowances_for_teacher(a["giao_vien"])
-        self._current_allowance = allowances.get((a["ma_khoa"], a["xe"]))
+        self._current_allowance = allowances.get((a["ma_khoa"], _xe_dinh_muc(a)))
         self._render_dinh_muc_box()
         self._cancel_edit()
         self._render_history()
@@ -1034,7 +1042,7 @@ class CapXangTab(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle("Sửa định mức")
         layout = QVBoxLayout(dialog)
-        label_khoa = f"Khóa {a['ma_khoa']} ({a['lop']}) - xe {a['xe']}"
+        label_khoa = f"Khóa {a['ma_khoa']} ({a['lop']}) - xe {_xe_dinh_muc(a)}"
         if len(allowance.get("contribs") or []) > 1:
             label_khoa += f" - chỉ sửa phần của '{a['giao_vien']}' (xe này dùng chung nhiều giáo viên/ca)"
         layout.addWidget(QLabel(label_khoa))
@@ -1065,7 +1073,7 @@ class CapXangTab(QWidget):
         except ValueError:
             QMessageBox.warning(self, "Số không hợp lệ", "Nhập 1 số lít hợp lệ.")
             return
-        self.model.set_dinh_muc_override(a["ma_khoa"], a["xe"], a["giao_vien"], tong_lit, edit_ghi_chu.text())
+        self.model.set_dinh_muc_override(a["ma_khoa"], _xe_dinh_muc(a), a["giao_vien"], tong_lit, edit_ghi_chu.text())
         self._reload_allowance_and_history()
         self.du_lieu_da_doi.emit()
 
@@ -1073,7 +1081,7 @@ class CapXangTab(QWidget):
         a = self._current_assignment
         if not a:
             return
-        self.model.clear_dinh_muc_override(a["ma_khoa"], a["xe"], a["giao_vien"])
+        self.model.clear_dinh_muc_override(a["ma_khoa"], _xe_dinh_muc(a), a["giao_vien"])
         self._reload_allowance_and_history()
         self.du_lieu_da_doi.emit()
 
@@ -1105,7 +1113,7 @@ class CapXangTab(QWidget):
         con_lai_truoc = allowance["tong"] - (allowance["da_cap"] - old_lit)
         answer = QMessageBox.question(
             self, "Vượt định mức xăng",
-            f"Khóa {assignment['ma_khoa']} - xe {assignment['xe']} chỉ còn "
+            f"Khóa {assignment['ma_khoa']} - xe {_xe_dinh_muc(assignment)} chỉ còn "
             f"{_fmt_so(con_lai_truoc)} lít (định mức {_fmt_so(allowance['tong'])} lít, "
             f"đã cấp {_fmt_so(allowance['da_cap'] - old_lit)} lít).\n"
             f"Phiếu này {_fmt_so(new_lit)} lít -> VƯỢT định mức {_fmt_so(vuot)} lít.\n\n"

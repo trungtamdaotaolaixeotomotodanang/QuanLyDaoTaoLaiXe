@@ -22,7 +22,7 @@ giáo viên) trong 1 bảng, không giới hạn theo 1 giáo viên như tab C�
   "Nhóm theo" -> Biển số. "Thời gian cấp" chọn sẵn tháng này/tháng trước/quý
   này/năm nay cho báo cáo định kỳ, không phải bấm lịch 2 lần.
 - PHIẾU KHÔNG KHỚP PHÂN CÔNG ("mồ côi" - xem CapXangModel.orphan_reason, vd
-  phiếu ghi đè biển số xe khác xe chính thức): tô cam nhạt ngay trong bảng +
+  sai tên giáo viên/mã khóa; cấp cho xe thay thế KHÔNG tính là mồ côi): tô cam nhạt ngay trong bảng +
   rê chuột/bấm vào dòng để xem lý do + cách sửa (không có ô lọc riêng - tô
   cam đã đủ nổi bật để nhận ra khi rà soát, không cần ẩn bớt các phiếu khác).
 - "Xuất Excel...": xuất theo đúng bộ lọc đang chọn, nhiều sheet (chi tiết +

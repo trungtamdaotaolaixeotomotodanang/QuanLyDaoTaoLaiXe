@@ -65,7 +65,7 @@ EXPORT_COLUMNS = [
     "Còn lại (lít)", "Vượt định mức",
 ]
 
-_CHI_TIET_COLUMNS = ["Ngày cấp", "Số phiếu", "Nhiên liệu", "Số lượng (lít)", "Loại sổ", "Ghi chú"]
+_CHI_TIET_COLUMNS = ["Ngày cấp", "Biển số", "Số phiếu", "Nhiên liệu", "Số lượng (lít)", "Loại sổ", "Ghi chú"]
 
 ALL_TEACHERS_LABEL = "-- Tất cả giáo viên --"
 # Lọc theo trạng thái khóa - mặc định chỉ khóa đang dạy; "Đã đào tạo" để
@@ -581,8 +581,9 @@ class DinhMucXangTab(QWidget):
                 f"mình):<ul>{dong}</ul>Cộng lại = tổng định mức <b>{_fmt_so(r['tong'])} lít</b>."
             )
         can_cu += (
-            f"<br>Đã cấp thực tế = cộng TẤT CẢ phiếu cấp xăng khớp đúng mã khóa <b>{r['ma_khoa']}</b> + "
-            f"biển số <b>{r['xe']}</b> (liệt kê bên dưới) = <b>{_fmt_so(r['da_cap'])} lít</b>."
+            f"<br>Đã cấp thực tế = cộng TẤT CẢ phiếu cấp xăng của khóa <b>{r['ma_khoa']}</b> cho xe "
+            f"<b>{r['xe']}</b>, kể cả phiếu giáo viên dùng xe thay thế khi xe này hư "
+            f"(liệt kê bên dưới) = <b>{_fmt_so(r['da_cap'])} lít</b>."
         )
         if r["con_lai"] is not None:
             if is_vuot(r):
@@ -599,7 +600,7 @@ class DinhMucXangTab(QWidget):
         self._fill_chi_tiet(phieu)
         if not phieu:
             self.lbl_explain.setText(
-                self.lbl_explain.text() + "<br><i>Chưa có phiếu cấp xăng nào khớp mã khóa + biển số này.</i>"
+                self.lbl_explain.text() + "<br><i>Chưa có phiếu cấp xăng nào cho khóa + xe này.</i>"
             )
 
     def _fill_chi_tiet(self, phieu):
@@ -609,6 +610,7 @@ class DinhMucXangTab(QWidget):
             so_luong_display = p.get("so_luong_text") or _fmt_so(p.get("so_luong"))
             values = [
                 (p.get("ngay_cap", ""), date_sort_key(p.get("ngay_cap", ""))),
+                (p.get("xe", ""), None),
                 (p.get("so_phieu", ""), None), (p.get("mat_hang", ""), None),
                 (so_luong_display, num_sort_key(p.get("so_luong"))),
                 (p.get("phan_loai_so", ""), None), (p.get("ghi_chu", ""), None),

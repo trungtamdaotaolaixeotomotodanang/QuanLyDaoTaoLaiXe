@@ -115,6 +115,10 @@ class CapXangModel:
         self._teacher_norms = {attach_files.normalize_name(n) for n in self.all_teacher_names}
         self._assignment_keys = set()
         self._known_plates = set()
+        # (mã khóa, tên GV chuẩn hóa) -> [xe phân công] và (mã khóa, biển số
+        # chuẩn hóa) -> xe phân công - dùng cho wallet_key_of().
+        self._xe_of_teacher_in_khoa = {}
+        self._khoa_xe_by_plate = {}
         for c in self.courses:
             ma_khoa = c.get("ma_khoa", "")
             self._courses_by_code[ma_khoa] = c
@@ -123,6 +127,10 @@ class CapXangModel:
                 name_norm = attach_files.normalize_name(g.get("giao_vien", ""))
                 self._teacher_norms.add(name_norm)
                 self._assignment_keys.add((name_norm, ma_khoa, g.get("xe", "")))
+                xe_list = self._xe_of_teacher_in_khoa.setdefault((ma_khoa, name_norm), [])
+                if g.get("xe", "") not in xe_list:
+                    xe_list.append(g.get("xe", ""))
+                self._khoa_xe_by_plate[(ma_khoa, attach_files.normalize_plate(g.get("xe", "")))] = g.get("xe", "")
                 if g.get("xe"):
                     self._known_plates.add(attach_files.normalize_plate(g["xe"]))
 
@@ -141,14 +149,36 @@ class CapXangModel:
     def courses_for_lop(self, lop):
         return self._courses_by_lop.get(lop, [])
 
-    def known_khoa_xe_pairs(self):
-        """Tập (mã khóa, xe) của MỌI khóa/nhóm hiện có (không lọc theo giáo
-        viên) - đúng những cặp mà _da_cap_by_khoa_xe/fuel_rows_for_teacher
-        dùng để cộng phiếu vào "Đã cấp" của 1 khóa. Khác với orphan_reason()
-        (khớp CẢ BỘ BA giáo viên+khóa+xe, dùng để báo phiếu cần sửa tay) -
-        đây chỉ cần khóa+xe đúng, dùng để biết 1 phiếu có được TÍNH vào Đã
-        cấp của khóa nào hay không (dù giáo viên trên phiếu có ghi sai)."""
-        return {(c["ma_khoa"], g.get("xe", "")) for c in self.courses for g in c.get("groups", [])}
+    def wallet_key_of(self, record):
+        """Phiếu cấp xăng này được tính vào "Đã cấp" của dòng định mức
+        (mã khóa, xe PHÂN CÔNG) nào - None nếu không thuộc dòng nào.
+
+        Định mức tính theo GIÁO VIÊN trong khóa, KHÔNG bắt buộc đúng 1 xe:
+        xe hư phải đổi xe khác thì phiếu cấp cho xe thay thế vẫn trừ vào định
+        mức của giáo viên đó trong khóa đó. Thứ tự:
+        1. Giáo viên trên phiếu có dạy khóa đó: phiếu ghi đúng 1 xe phân công
+           của người đó -> xe đó; xe khác (xe thay thế) -> xe phân công của
+           người đó (dạy nhiều xe trong cùng khóa thì lấy xe đầu tiên).
+        2. Không thì khớp theo mã khóa + biển số (vd phiếu ghi lệch tên GV).
+        """
+        ma_khoa = record.get("ma_khoa", "")
+        name_norm = attach_files.normalize_name(record.get("giao_vien", ""))
+        plate = attach_files.normalize_plate(record.get("xe", ""))
+        xe_list = self._xe_of_teacher_in_khoa.get((ma_khoa, name_norm))
+        if xe_list:
+            for xe in xe_list:
+                if attach_files.normalize_plate(xe) == plate:
+                    return (ma_khoa, xe)
+            return (ma_khoa, xe_list[0])
+        xe = self._khoa_xe_by_plate.get((ma_khoa, plate))
+        return (ma_khoa, xe) if xe is not None else None
+
+    def xe_dinh_muc_of(self, ma_khoa, giao_vien, xe):
+        """Xe PHÂN CÔNG dùng để tính định mức khi cấp cho `xe` - chính `xe`
+        nếu đúng phân công, không thì xe phân công của giáo viên trong khóa
+        (xem wallet_key_of). None nếu giáo viên không dạy khóa đó."""
+        key = self.wallet_key_of({"ma_khoa": ma_khoa, "giao_vien": giao_vien, "xe": xe})
+        return key[1] if key else None
 
     def overview_stats(self):
         """Số liệu tổng hợp cho tab TỔNG QUAN - tính lại từ các hàm đã có
@@ -161,10 +191,8 @@ class CapXangModel:
         orphans = [(r, self.orphan_reason(r)) for r in all_records]
         orphans = [(r, d) for r, d in orphans if d]
 
-        known_pairs = self.known_khoa_xe_pairs()
         tong_lit_khong_gan_khoa = sum(
-            r.get("so_luong") or 0 for r in all_records
-            if (r.get("ma_khoa", ""), r.get("xe", "")) not in known_pairs
+            r.get("so_luong") or 0 for r in all_records if self.wallet_key_of(r) is None
         )
 
         # dedup_by_khoa_xe TRƯỚC khi đếm/cộng - 1 xe dùng chung nhiều ca sẽ có
@@ -262,6 +290,12 @@ class CapXangModel:
                     "Chỉ xóa nếu chắc chắn là phiếu nhập nhầm."
                 )
             return {"field": "ma_khoa", "problem": problem, "fix": fix}
+
+        # Giáo viên có dạy khóa này, chỉ khác xe = xe thay thế (xe phân công
+        # hư, đổi xe khác) - hợp lệ, vẫn tính vào định mức của giáo viên đó
+        # (xem wallet_key_of), không coi là phiếu lỗi.
+        if self._xe_of_teacher_in_khoa.get((ma_khoa, name_norm)):
+            return None
 
         course = self._courses_by_code[ma_khoa]
         gv_cua_xe = sorted({g.get("giao_vien", "") for g in course.get("groups", []) if g.get("xe", "") == xe})
@@ -383,14 +417,15 @@ class CapXangModel:
         return self.lookup_dinh_muc(group.get("xe", ""), group.get("giao_vien", ""))
 
     def _da_cap_by_khoa_xe(self):
-        """Tổng số lít đã cấp (xem cap_xang_store) theo từng cặp (mã khóa, xe)
-        - khớp CHÍNH XÁC chuỗi, giống cách tab CẤP XĂNG gộp phiếu theo khóa/xe
-        (xem tab_cap_xang.py _unique_assignments) - dùng cho cột "Đã cấp"/
-        "Còn lại" ở tab ĐỊNH MỨC XĂNG."""
+        """Tổng số lít đã cấp theo từng dòng định mức (mã khóa, xe phân công)
+        - phiếu cấp cho XE THAY THẾ vẫn cộng vào dòng của giáo viên đó (xem
+        wallet_key_of) - dùng cho "Đã cấp"/"Còn lại" ở tab ĐỊNH MỨC XĂNG và
+        tab CẤP XĂNG."""
         totals = {}
         for r in cap_xang_store.load()["records"]:
-            key = (r.get("ma_khoa", ""), r.get("xe", ""))
-            totals[key] = totals.get(key, 0.0) + (r.get("so_luong") or 0)
+            key = self.wallet_key_of(r)
+            if key is not None:
+                totals[key] = totals.get(key, 0.0) + (r.get("so_luong") or 0)
         return totals
 
     def _allowance_breakdown(self, statuses=None):
@@ -522,14 +557,15 @@ class CapXangModel:
         return result
 
     def phieu_for_khoa_xe(self, ma_khoa, xe):
-        """TOÀN BỘ phiếu cấp xăng khớp CHÍNH XÁC (mã khóa, xe) - đúng các
-        phiếu được cộng vào "Đã cấp" ở _da_cap_by_khoa_xe/fuel_rows_for_teacher
+        """TOÀN BỘ phiếu cấp xăng tính vào dòng định mức (mã khóa, xe phân
+        công) này - kể cả phiếu cấp cho xe thay thế (xem wallet_key_of) - đúng
+        các phiếu được cộng vào "Đã cấp" ở _da_cap_by_khoa_xe/fuel_rows_for_teacher
         - để hiện chi tiết từng lần cấp làm căn cứ cho cột "Còn lại" (xem tab
         ĐỊNH MỨC XĂNG). Sắp theo ngày cấp tăng dần (không đọc được ngày thì
         xếp cuối)."""
         recs = [
             r for r in cap_xang_store.load()["records"]
-            if r.get("ma_khoa", "") == ma_khoa and r.get("xe", "") == xe
+            if self.wallet_key_of(r) == (ma_khoa, xe)
         ]
         recs.sort(key=lambda r: _parse_date(r.get("ngay_cap", "")) or datetime.max)
         return recs
