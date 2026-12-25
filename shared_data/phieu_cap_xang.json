@@ -2789,6 +2789,21 @@
       "so_phieu_count": 2,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "2a4d3528bab045789e678ccde63689df",
+      "giao_vien": "Hồ Minh Tin",
+      "ma_khoa": "48002K262045",
+      "lop": "BK0926",
+      "xe": "43A29288",
+      "ngay_cap": "28/12/2026",
+      "so_phieu": "1-6",
+      "mat_hang": "Xăng",
+      "so_luong": 150.0,
+      "so_luong_text": "6x25",
+      "so_phieu_count": 6,
+      "ghi_chu": "",
+      "phan_loai_so": "25 lít"
     }
   ]
 }
