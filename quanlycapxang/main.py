@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import data_repo
 import git_sync
 from cap_xang_model import CapXangModel
 from dien_du_lieu_panel import DienDuLieuPanel
@@ -75,6 +76,22 @@ class _PushWorker(QThread):
         except Exception as exc:
             ok, message = False, str(exc)
         self.finished_result.emit(ok, message, git_sync.data_signature() != before)
+
+
+class _DataRepoWorker(QThread):
+    """Lấy về thư mục dữ liệu chung DuLieuGTCC (git repo RIÊNG, nằm cùng cấp
+    thư mục repo app - xem data_repo.py) lúc mở app, ở thread riêng. Repo
+    khác repo của app nên chạy độc lập, không cần xếp hàng với _SyncWorker/
+    _PushWorker."""
+
+    finished_result = Signal(dict)
+
+    def run(self):
+        try:
+            result = data_repo.sync(push=False, reason="Mở phần mềm cấp xăng")
+        except Exception as exc:
+            result = {"ok": False, "message": str(exc), "backups": []}
+        self.finished_result.emit(result)
 
 
 class MainWindow(QMainWindow):
@@ -151,10 +168,24 @@ class MainWindow(QMainWindow):
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
         QTimer.singleShot(0, self._queue_sync)
+        # Lấy luôn thư mục dữ liệu chung DuLieuGTCC về (chỉ lúc mở app).
+        QTimer.singleShot(0, self._pull_data_repo)
         self._sync_timer = QTimer(self)
         self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
         self._sync_timer.timeout.connect(self._queue_sync)
         self._sync_timer.start()
+
+    def _pull_data_repo(self):
+        if not data_repo.is_git_repo():
+            return  # máy này không có DuLieuGTCC cùng cấp thư mục phần mềm
+        self._data_repo_worker = _DataRepoWorker()
+        self._data_repo_worker.finished_result.connect(self._on_data_repo_done)
+        self._data_repo_worker.start()
+
+    def _on_data_repo_done(self, result):
+        # Best-effort như sync định kỳ: lỗi mạng thì bỏ qua, lần mở app sau
+        # (hoặc app quản lý giáo viên) tự lấy lại. Chỉ ghi lại để rê chuột xem.
+        self._loi_data_repo = "" if result["ok"] else result["message"]
 
     def _on_nhap_so_tay_doi(self):
         """Vừa nhập phiếu từ tab XÁC THỰC & NHẬP PHIẾU - 3 tab kia đọc thẳng

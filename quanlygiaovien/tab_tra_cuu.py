@@ -23,6 +23,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import ket_qua_sat_hach
+import ket_qua_tot_nghiep
+import publish_data
+
 RESULT_COLUMNS = ["Giáo viên", "Mã khóa", "Lớp", "Xe", "SĐT", "Số HV", "Thời gian học", "Tình trạng"]
 
 _SHEET_NAME_INVALID_RE = re.compile(r"[\\/*?:\[\]]")
@@ -81,7 +85,9 @@ def _add_filter_table(ws, table_name, table_id):
 
 _REPORT_COLUMNS = [
     "Mã khóa", "Lớp", "Xe", "SĐT", "Từ ngày", "Đến ngày", "Tình trạng",
-    "Họ và tên", "Ngày sinh", "Ghi chú", "Kết quả thi", "Ngày tốt nghiệp", "Địa chỉ",
+    "Họ và tên", "Ngày sinh", "Ghi chú", "Kết quả thi", "Ngày tốt nghiệp",
+    "Số lần trượt TN", "Số lần vắng TN", "Ghi chú các lần trượt/vắng TN",
+    "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
 ]
 
 
@@ -125,7 +131,8 @@ class TraCuuTab(QWidget):
         self.btn_export = QPushButton("Xuất báo cáo...")
         self.btn_export.setToolTip(
             "Xuất toàn bộ dữ liệu (không phụ thuộc kết quả tra cứu hiện tại) - "
-            "mỗi giáo viên 1 sheet, gồm đầy đủ học viên, kết quả thi và ngày tốt nghiệp."
+            "mỗi giáo viên 1 sheet, gồm đầy đủ học viên, kết quả thi, ngày tốt nghiệp, "
+            "số lần/ngày trượt, vắng thi tốt nghiệp, kết quả sát hạch và ghi chú các lần thi rớt."
         )
         self.btn_export.clicked.connect(self._on_export)
         form_layout.addWidget(self.btn_export)
@@ -345,6 +352,16 @@ class TraCuuTab(QWidget):
         wb.remove(wb.active)
         used_names = set()
 
+        # Kết quả sát hạch (DuLieuGTCC/KẾT QUẢ SÁT HẠCH) - ghép theo họ tên +
+        # ngày sinh, mọi lần thi của từng học viên (xem ket_qua_sat_hach.py).
+        kqsh_paths = publish_data.load_data_sources().get("ket_qua_sat_hach_files", [])
+        kqsh_records, _ = ket_qua_sat_hach.load_all(kqsh_paths, self.model.courses)
+        kqsh_by_student = ket_qua_sat_hach.group_by_student(kqsh_records)
+        # Các lần trượt/vắng thi tốt nghiệp (sheet TRƯỢT/VẮNG của file kết quả
+        # thi tốt nghiệp) - ghi cả khi học viên đã đạt sau đó.
+        ket_qua_thi_paths = publish_data.load_data_sources().get("ket_qua_thi_files", [])
+        truot_vang, _ = ket_qua_tot_nghiep.load_truot_vang(ket_qua_thi_paths)
+
         for idx, teacher in enumerate(self.model.all_teachers(), start=1):
             rows = self.model.search_by_teacher(teacher)
             if not rows:
@@ -360,15 +377,33 @@ class TraCuuTab(QWidget):
                 ]
                 hoc_vien = r["group"].get("hoc_vien", [])
                 if not hoc_vien:
-                    ws.append(course_cols + ["", "", "", "", "", ""])
+                    ws.append(course_cols + [""] * (len(_REPORT_COLUMNS) - len(course_cols)))
                     continue
                 for hv in hoc_vien:
-                    ws.append(course_cols + [
+                    # Học viên bảo lưu: mã khóa/lớp ghi theo khóa CŨ.
+                    old = self.model.find_old_course(hv, r["course"])
+                    if old:
+                        hv_course_cols = [old[0], old[1]] + course_cols[2:]
+                    else:
+                        hv_course_cols = course_cols
+                    key = ket_qua_sat_hach.student_key(hv.get("ho_ten", ""), hv.get("ngay_sinh", ""))
+                    ket_qua_sh, ghi_chu_rot = ket_qua_sat_hach.summarize_attempts(
+                        kqsh_by_student.get(key, [])
+                    )
+                    so_truot, so_vang, ghi_chu_tn = ket_qua_tot_nghiep.summarize(
+                        truot_vang.get(key, [])
+                    )
+                    ws.append(hv_course_cols + [
                         hv.get("ho_ten", ""), hv.get("ngay_sinh", ""),
                         hv.get("ghi_chu", ""), hv.get("ket_qua_thi", ""),
-                        hv.get("ngay_tot_nghiep", ""), hv.get("dia_chi", ""),
+                        hv.get("ngay_tot_nghiep", ""),
+                        so_truot or "", so_vang or "", ghi_chu_tn,
+                        ket_qua_sh, ghi_chu_rot,
+                        hv.get("dia_chi", ""),
                     ])
-            _add_filter_table(ws, f"Tbl{idx}", idx)
+            # Tên bảng KHÔNG được giống địa chỉ ô ("Tbl1" = ô cột TBL dòng 1)
+            # - nếu giống, Excel báo file lỗi và phải "Repair" khi mở.
+            _add_filter_table(ws, f"BangGV_{idx}", idx)
 
         wb.save(path)
         return len(used_names)

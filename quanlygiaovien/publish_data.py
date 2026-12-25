@@ -36,6 +36,7 @@ from pathlib import Path
 
 import attach_files
 import convert_excel_to_json
+import data_repo
 import git_publish
 import roster_xml
 from data_model import DataModel
@@ -114,6 +115,10 @@ BASE_URL = "https://trungtamdaotaolaixeotomotodanang.github.io/QuanLyDaoTaoLaiXe
 
 DEFAULT_XE_FOLDER_NAME = "Xe tập lái"
 DEFAULT_HO_SO_FOLDER_NAME = "HO SO GV (2026_GTCC)"
+
+# Thư mục con chứa file biên chế xe trong thư mục dữ liệu riêng DuLieuGTCC
+# (git repo riêng, xem data_repo.py) - xem default_bien_che_dir().
+DEFAULT_BIEN_CHE_SUBDIR = "BIÊN CHẾ XE"
 
 # Mật khẩu xem hồ sơ cá nhân mặc định (máy mới chưa từng lưu cài đặt riêng).
 DEFAULT_HO_SO_PASSWORD = "gtcc2026"
@@ -353,6 +358,78 @@ def replace_course_in_data_json(new_course):
     )
 
 
+# ---------------- data.json dùng chung qua DuLieuGTCC ----------------
+# data.json (dữ liệu các tab TRA CỨU/PHÂN XE/... hiển thị - có tên, ngày sinh,
+# địa chỉ học viên) KHÔNG đưa lên repo app (công khai), mà gửi qua repo riêng
+# tư DuLieuGTCC: máy bấm "Cập nhật && Đăng lên web" chép sang đây rồi đẩy lên
+# (export_data_json_to_shared), máy khác mở app pull về là thấy ngay
+# (import_shared_data_json) - không phải tự chạy lại pipeline.
+SHARED_APP_DATA_SUBDIR = "_DU_LIEU_APP"
+
+
+def shared_data_json_path():
+    root = data_repo.data_root()
+    return root / SHARED_APP_DATA_SUBDIR / "data.json" if root is not None else None
+
+
+def _read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+
+
+def export_data_json_to_shared():
+    """Chép data.json của máy này sang DuLieuGTCC (chưa đẩy lên - gọi
+    data_repo.sync(push=True) sau). Đường dẫn file Excel nguồn nằm trong
+    DuLieuGTCC được lưu thêm dạng TƯƠNG ĐỐI (source_file_rel) để máy khác
+    (DuLieuGTCC ở ổ/thư mục khác) đổi lại đúng. Trả đường dẫn đã ghi hoặc None."""
+    dst = shared_data_json_path()
+    raw = _read_json(APP_DIR / "data.json")
+    if dst is None or raw is None:
+        return None
+    root = data_repo.data_root().resolve()
+    for c in raw.get("courses", []):
+        try:
+            rel = Path(c.get("source_file_path", "")).resolve().relative_to(root)
+            c["source_file_rel"] = rel.as_posix()
+        except (ValueError, OSError):
+            c.pop("source_file_rel", None)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    # File sinh tự động - git không được tự gộp từng dòng 2 bản của 2 máy
+    # (ra dữ liệu lai lộn xộn); xung đột thì data_repo giữ nguyên 1 bản.
+    attrs = dst.parent / ".gitattributes"
+    if not attrs.exists():
+        attrs.write_text("* binary\n", encoding="utf-8")
+    dst.write_text(json.dumps(raw, ensure_ascii=False, indent=2), encoding="utf-8")
+    return dst
+
+
+def import_shared_data_json():
+    """Lấy data.json chung (DuLieuGTCC) về làm data.json của máy này nếu bản
+    chung MỚI HƠN (theo generated_at - lúc chạy "Cập nhật && Đăng lên web"),
+    hoặc máy này chưa có dữ liệu. Không ghi đè bản của máy này nếu bản đó
+    mới hơn (vd máy này vừa đăng nhưng chưa đẩy lên được). Trả True nếu đã
+    thay data.json."""
+    src = shared_data_json_path()
+    if src is None or not src.exists():
+        return False
+    shared = _read_json(src)
+    if not shared or not shared.get("courses"):
+        return False
+    local_path = APP_DIR / "data.json"
+    local = _read_json(local_path) or {}
+    if local.get("courses") and (local.get("generated_at") or "") >= (shared.get("generated_at") or ""):
+        return False
+    root = data_repo.data_root()
+    for c in shared.get("courses", []):
+        rel = c.pop("source_file_rel", None)
+        if rel:
+            c["source_file_path"] = (root / rel).as_posix()
+    local_path.write_text(json.dumps(shared, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True
+
+
 # ---------------- nguồn dữ liệu (data_sources.json) ----------------
 def _latest_by_mtime(paths):
     """Chọn file được sửa đổi gần đây nhất (đáng tin hơn sort theo tên khi
@@ -389,15 +466,232 @@ def _scan_default_sources():
     }
 
 
+# ---------------- thư mục dữ liệu chung DuLieuGTCC (tự lấy nguồn) ----------------
+# Mỗi loại nguồn dữ liệu có 1 thư mục con cố định trong DuLieuGTCC (git repo
+# riêng, nằm cùng cấp thư mục repo app, đồng bộ giữa các máy - xem
+# data_repo.py). Có thư mục đó thì app TỰ LẤY nguồn từ đây, người dùng
+# không phải chọn tay; không có thì app chạy như cũ (chọn tay).
+SUBDIR_XML = "FILE XML - GIÁO VIÊN - XE TẬP LÁI"
+SUBDIR_HO_SO = "HỒ SƠ CÁ NHÂN GIÁO VIÊN"  # có thể kèm năm: "..._2026"
+SUBDIR_KET_QUA_THI = "KẾT QUẢ THI TỐT NGHIỆP"
+SUBDIR_KET_QUA_SAT_HACH = "KẾT QUẢ SÁT HẠCH"
+SUBDIR_LICH_HOC = "LỊCH HỌC"
+
+EXCEL_SUFFIXES = (".xlsx", ".xls")
+
+# Loại nguồn nhiều file: key trong sources -> (thư mục con, chữ bắt buộc có
+# trong tên file hoặc None, các đuôi file nhận).
+MULTI_FILE_KINDS = {
+    "bien_che_files": (DEFAULT_BIEN_CHE_SUBDIR, "BIÊN CHẾ XE", EXCEL_SUFFIXES),
+    "lich_hoc_files": (SUBDIR_LICH_HOC, None, (".pdf",)),
+    "ket_qua_thi_files": (SUBDIR_KET_QUA_THI, None, EXCEL_SUFFIXES),
+    "ket_qua_sat_hach_files": (SUBDIR_KET_QUA_SAT_HACH, None, EXCEL_SUFFIXES),
+}
+
+
+def _norm_name(name):
+    # Tên file tiếng Việt có thể ở dạng Unicode tổ hợp (NFD, vd chép từ
+    # máy Mac/giải nén rar) - chuẩn hóa NFC trước khi so khớp.
+    return unicodedata.normalize("NFC", name).upper()
+
+
+def data_subdir(name):
+    """<DuLieuGTCC>/<name> nếu có, ngược lại None. Riêng hồ sơ giáo viên
+    tên thư mục kèm năm (vd "HỒ SƠ CÁ NHÂN GIÁO VIÊN_2026") - lấy thư mục
+    có tên bắt đầu bằng SUBDIR_HO_SO, năm mới nhất."""
+    root = data_repo.data_root()
+    if root is None:
+        return None
+    p = root / name
+    if p.is_dir():
+        return p
+    if name == SUBDIR_HO_SO:
+        cands = sorted(
+            (d for d in root.iterdir() if d.is_dir() and _norm_name(d.name).startswith(_norm_name(name))),
+            key=lambda d: _norm_name(d.name),
+        )
+        return cands[-1] if cands else None
+    return None
+
+
+def default_bien_che_dir():
+    """Thư mục chứa file biên chế xe: <DuLieuGTCC>/BIÊN CHẾ XE. Người dùng
+    chỉ cần chép file Excel "BIÊN CHẾ XE ..." vào đây (được phép để trong
+    thư mục con, vd "NĂM 2026"), app tự nhận."""
+    return data_subdir(DEFAULT_BIEN_CHE_SUBDIR)
+
+
+def kind_dir(kind):
+    """Thư mục mặc định của 1 loại nguồn nhiều file (xem MULTI_FILE_KINDS)."""
+    return data_subdir(MULTI_FILE_KINDS[kind][0])
+
+
+def _is_in(path, folder):
+    if folder is None:
+        return False
+    try:
+        Path(path).resolve().relative_to(folder.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def is_in_default_bien_che(path):
+    return _is_in(path, default_bien_che_dir())
+
+
+def _scan_files(folder, suffixes, must_contain=None):
+    """Mọi file (quét cả thư mục con) có đuôi suffixes, bỏ file tạm "~$..."
+    của Office khi đang mở file, sắp theo tên."""
+    if folder is None:
+        return []
+    found = []
+    for p in folder.rglob("*"):
+        if (
+            p.is_file()
+            and p.suffix.lower() in suffixes
+            and not p.name.startswith("~$")
+            and (must_contain is None or must_contain in _norm_name(p.name))
+        ):
+            found.append(p.as_posix())
+    return sorted(found, key=lambda s: _norm_name(Path(s).name))
+
+
+def scan_kind_files(kind):
+    sub, must, suffixes = MULTI_FILE_KINDS[kind]
+    return _scan_files(data_subdir(sub), suffixes, must)
+
+
+def scan_default_bien_che_files():
+    return scan_kind_files("bien_che_files")
+
+
+def merge_kind_files(kind, paths):
+    """Danh sách file sẽ dùng cho 1 loại nguồn nhiều file. Máy có thư mục
+    mặc định thì thư mục đó là nguồn DUY NHẤT (bỏ file chọn tay ở chỗ khác -
+    tránh bản cũ khác tên nằm ngoài đè lên bản mới, đã gặp: "BK0226.xlsx" cũ
+    đè "BK0226 (LỚP 2)"; và để mọi máy dùng đúng 1 bộ file). Không có thư
+    mục đó thì giữ nguyên danh sách chọn tay."""
+    if kind_dir(kind) is None:
+        return list(paths)
+    return scan_kind_files(kind)
+
+
+def merge_default_bien_che(paths):
+    return merge_kind_files("bien_che_files", paths)
+
+
+def copy_into_kind_dir(kind, src):
+    """Chép 1 file vào thư mục mặc định của loại nguồn (nút "Thêm...").
+    Trả (đường dẫn mới, None) hoặc (None, lý do lỗi). File đã nằm trong thư
+    mục đó thì giữ nguyên."""
+    folder = kind_dir(kind)
+    _, must, suffixes = MULTI_FILE_KINDS[kind]
+    src = Path(src)
+    if folder is None or _is_in(src, folder):
+        return src.as_posix(), None
+    if src.suffix.lower() not in suffixes:
+        return None, f"Chỉ nhận file {', '.join(suffixes)}: {src.name}"
+    if must and must not in _norm_name(src.name):
+        return None, f'Tên file phải có chữ "{must}": {src.name}'
+    if any(_norm_name(Path(p).name) == _norm_name(src.name) for p in scan_kind_files(kind)):
+        return None, f"Thư mục {folder} đã có file trùng tên: {src.name}"
+    dst = folder / src.name
+    shutil.copy2(src, dst)
+    return dst.as_posix(), None
+
+
+def import_into_kind_dir(kind, src):
+    """Như copy_into_kind_dir, nhưng thư mục đã có file CÙNG TÊN thì dùng
+    luôn file đó (không báo lỗi) - dùng khi gán file lịch học cho 1 khóa
+    (tab LỊCH HỌC): gán tay lưu theo TÊN file nên file cùng tên là đủ.
+    Trả (đường dẫn, đã_chép_mới, lỗi)."""
+    if kind_dir(kind) is not None and not _is_in(src, kind_dir(kind)):
+        for p in scan_kind_files(kind):
+            if _norm_name(Path(p).name) == _norm_name(Path(src).name):
+                return p, False, None
+        path, err = copy_into_kind_dir(kind, src)
+        return path, err is None, err
+    return Path(src).as_posix(), False, None
+
+
+def delete_from_kind_dir(kind, path):
+    """Xóa hẳn 1 file khỏi thư mục mặc định của loại nguồn (nút "Xóa") -
+    lần đồng bộ sau sẽ xóa theo trên các máy khác. Vẫn lấy lại được từ lịch
+    sử git của repo DuLieuGTCC nếu xóa nhầm. Trả None hoặc lý do lỗi."""
+    if not _is_in(path, kind_dir(kind)):
+        return None  # không thuộc thư mục mặc định - chỉ bỏ khỏi danh sách
+    try:
+        Path(path).unlink(missing_ok=True)
+    except OSError as e:
+        return f"{Path(path).name}: {e} (file đang mở trong Excel?)"
+    return None
+
+
+def copy_into_default_bien_che(src):
+    return copy_into_kind_dir("bien_che_files", src)
+
+
+def delete_from_default_bien_che(path):
+    return delete_from_kind_dir("bien_che_files", path)
+
+
+def _latest_xml(folder, prefix):
+    """File XML mới nhất theo tên (tên có sẵn thời điểm xuất, vd
+    DSGV_48_48002_20261108084806.xml) - KHÔNG theo ngày sửa file, vì git
+    checkout trên máy khác đặt lại ngày sửa = lúc tải về."""
+    files = [
+        p for p in _scan_files(folder, (".xml",))
+        if _norm_name(Path(p).name).startswith(prefix)
+    ]
+    return max(files, key=lambda s: _norm_name(Path(s).name)) if files else ""
+
+
+def auto_sources():
+    """Các nguồn tự lấy được từ DuLieuGTCC trên máy này: key -> giá trị.
+    Chỉ có key khi tìm thấy thư mục/file tương ứng."""
+    auto = {}
+    xml_dir = data_subdir(SUBDIR_XML)
+    if xml_dir is not None:
+        for key, prefix in (("dsgv_file", "DSGV_"), ("dsxtl_file", "DSXTL_")):
+            f = _latest_xml(xml_dir, prefix)
+            if f:
+                auto[key] = f
+    ho_so = data_subdir(SUBDIR_HO_SO)
+    if ho_so is not None:
+        auto["ho_so_folder"] = ho_so.as_posix()
+    for kind in MULTI_FILE_KINDS:
+        if kind_dir(kind) is not None:
+            auto[kind] = scan_kind_files(kind)
+    return auto
+
+
+def apply_auto_sources(sources):
+    """Ghi đè các nguồn tự lấy được (auto_sources) lên sources (sửa tại chỗ
+    và trả lại chính nó)."""
+    # Bản cũ chỉ có 1 file kết quả thi tốt nghiệp ("ket_qua_thi_file").
+    if "ket_qua_thi_files" not in sources:
+        old = sources.get("ket_qua_thi_file") or ""
+        sources["ket_qua_thi_files"] = [old] if old else []
+    sources.pop("ket_qua_thi_file", None)
+    sources.update(auto_sources())
+    return sources
+
+
 def load_data_sources():
     """Danh sách nguồn dữ liệu đã chọn (lưu lại giữa các lần mở app).
-    Lần đầu (chưa có file cấu hình) sẽ tự quét thư mục data/ để gợi ý sẵn."""
+    Lần đầu (chưa có file cấu hình) sẽ tự quét thư mục data/ để gợi ý sẵn.
+    Nguồn nào có thư mục tương ứng trong DuLieuGTCC thì luôn tự lấy từ đó
+    (apply_auto_sources)."""
     if DATA_SOURCES_FILE.exists():
         saved = json.loads(DATA_SOURCES_FILE.read_text(encoding="utf-8"))
-        saved["bien_che_files"] = [p for p in saved.get("bien_che_files", []) if Path(p).exists()]
-        saved["lich_hoc_files"] = [p for p in saved.get("lich_hoc_files", []) if Path(p).exists()]
-        return saved
-    return _scan_default_sources()
+    else:
+        saved = _scan_default_sources()
+    for key in ("bien_che_files", "lich_hoc_files", "ket_qua_thi_files", "ket_qua_sat_hach_files"):
+        saved[key] = [p for p in saved.get(key, []) if Path(p).exists()]
+    if saved.get("ket_qua_thi_file") and not Path(saved["ket_qua_thi_file"]).exists():
+        saved["ket_qua_thi_file"] = ""
+    return apply_auto_sources(saved)
 
 
 def save_data_sources(sources):
@@ -575,12 +869,15 @@ def run_pipeline(sources=None):
             "nguồn mã QR chính thức cho giáo viên, bắt buộc phải có."
         )
 
-    ket_qua_thi_file = sources.get("ket_qua_thi_file") or ""
-    ket_qua_thi = (
-        convert_excel_to_json.load_ket_qua_thi(ket_qua_thi_file)
-        if ket_qua_thi_file and Path(ket_qua_thi_file).exists()
-        else {}
-    )
+    # Kết quả thi tốt nghiệp: có thể nhiều file (vd mỗi năm 1 file) - gộp
+    # lại, file sau (theo tên) ghi đè file trước nếu trùng học viên.
+    ket_qua_thi_files = list(sources.get("ket_qua_thi_files") or [])
+    if not ket_qua_thi_files and sources.get("ket_qua_thi_file"):
+        ket_qua_thi_files = [sources["ket_qua_thi_file"]]
+    ket_qua_thi = {}
+    for f in ket_qua_thi_files:
+        if f and Path(f).exists():
+            ket_qua_thi.update(convert_excel_to_json.load_ket_qua_thi(f))
 
     # Đồng bộ với bản mới nhất trên GitHub trước khi xây lại docs/ - để biết
     # ảnh/dữ liệu mà máy khác vừa đăng (xem phần backup anh_file dưới), tránh

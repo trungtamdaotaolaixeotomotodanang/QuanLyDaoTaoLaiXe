@@ -45,7 +45,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import data_repo
 import publish_data
+import roster_xml
 import git_publish
 from style import icon as _icon
 
@@ -106,9 +108,23 @@ khớp được thì ghi "Đạt" + ngày tốt nghiệp; không khớp coi là 
 class _FileListPicker(QGroupBox):
     """Khung: danh sách nhiều file + nút Thêm / Xóa mục chọn."""
 
-    def __init__(self, title, file_filter, parent=None):
+    # Phát ra sau khi Thêm/Xóa đã đổi file thật trên đĩa (chỉ khi có
+    # import_fn/remove_fn) - để tab đẩy thay đổi lên git.
+    files_changed = Signal()
+
+    def __init__(self, title, file_filter, parent=None, default_dir_fn=None, import_fn=None,
+                 remove_fn=None):
         super().__init__(title, parent)
         self.file_filter = file_filter
+        # default_dir_fn: hàm trả thư mục mở sẵn cho nút "Thêm..." (vd thư
+        # mục biên chế xe mặc định), None thì mở theo file đầu danh sách.
+        # import_fn(path) -> (path_moi, loi): xử lý từng file vừa chọn (vd
+        # chép vào thư mục mặc định) trước khi thêm vào danh sách.
+        # remove_fn(path) -> lỗi|None: xóa file thật (vd khỏi thư mục mặc
+        # định) khi bấm Xóa; None thì Xóa chỉ bỏ khỏi danh sách như cũ.
+        self.default_dir_fn = default_dir_fn
+        self.import_fn = import_fn
+        self.remove_fn = remove_fn
         layout = QVBoxLayout(self)
 
         self.lst = QListWidget()
@@ -156,16 +172,36 @@ class _FileListPicker(QGroupBox):
 
     def _on_add(self):
         existing = self.paths()
-        start_dir = str(Path(existing[0]).parent) if existing else ""
+        default_dir = self.default_dir_fn() if self.default_dir_fn else None
+        if default_dir:
+            start_dir = str(default_dir)
+        else:
+            start_dir = str(Path(existing[0]).parent) if existing else ""
         files, _ = QFileDialog.getOpenFileNames(
             self, f"Chọn file - {self.title()}", start_dir, self.file_filter
         )
         if not files:
             return
         existing_set = set(existing)
+        errors = []
+        changed = False
         for f in files:
+            if self.import_fn:
+                try:
+                    f, err = self.import_fn(f)
+                except OSError as e:
+                    f, err = None, f"{Path(f).name}: {e}"
+                if err:
+                    errors.append(err)
+                    continue
+            changed = changed or self.import_fn is not None
             if f not in existing_set:
                 self.lst.addItem(f)
+                existing_set.add(f)
+        if errors:
+            QMessageBox.warning(self, "Không thêm được", "\n".join(errors))
+        if changed:
+            self.files_changed.emit()
 
     def _on_open_item(self, item):
         path = Path(item.text())
@@ -178,16 +214,49 @@ class _FileListPicker(QGroupBox):
         items = self.lst.selectedItems()
         if not items:
             return
-        ten_file = "\n".join(f"- {Path(i.text()).name}" for i in items)
-        confirm = QMessageBox.question(
-            self, "Xác nhận",
-            f"Bỏ {len(items)} file khỏi danh sách này?\n{ten_file}\n\n"
-            "(Chỉ bỏ khỏi danh sách đang chọn trong app, không xóa file gốc trên máy.)",
-        )
+        self.request_remove([i.text() for i in items], self)
+
+    def request_remove(self, paths, dialog_parent, all_files=False):
+        """Hỏi xác nhận rồi xóa các file đã chọn - dùng chung cho nút Xóa ở
+        khung này và các nút xóa trong hộp thoại "Xem chi tiết". Trả True
+        nếu đã xóa."""
+        if not paths:
+            return False
+        if all_files:
+            head = f"TẤT CẢ {len(paths)} file"
+        elif len(paths) == 1:
+            head = f"file:\n{Path(paths[0]).name}"
+        else:
+            head = f"{len(paths)} file:\n" + "\n".join(f"- {Path(p).name}" for p in paths[:30])
+            if len(paths) > 30:
+                head += f"\n... và {len(paths) - 30} file khác"
+        if self.remove_fn:
+            question = (
+                f"XÓA HẲN {head}\n\nFile sẽ bị xóa khỏi thư mục dữ liệu chung và "
+                "tự xóa theo trên các máy khác ở lần đồng bộ sau.\n"
+                "(Xóa nhầm vẫn lấy lại được từ lịch sử git của thư mục dữ liệu.)"
+            )
+        else:
+            question = (
+                f"Bỏ {head}\nkhỏi danh sách này?\n\n"
+                "(Chỉ bỏ khỏi danh sách đang chọn trong app, không xóa file gốc trên máy.)"
+            )
+        confirm = QMessageBox.question(dialog_parent, "Xác nhận", question)
         if confirm != QMessageBox.StandardButton.Yes:
-            return
-        for item in items:
-            self.lst.takeItem(self.lst.row(item))
+            return False
+        errors = []
+        for p in paths:
+            if self.remove_fn:
+                err = self.remove_fn(p)
+                if err:
+                    errors.append(err)
+                    continue
+            self.remove_path(p)
+        if errors:
+            QMessageBox.warning(dialog_parent, "Không xóa được", "\n".join(errors))
+        if self.remove_fn and len(errors) < len(paths):
+            self.files_changed.emit()
+        return True
 
     def paths(self):
         return [self.lst.item(i).text() for i in range(self.lst.count())]
@@ -303,46 +372,20 @@ class _FileListDetailDialog(QDialog):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     def _on_delete(self, path):
-        confirm = QMessageBox.question(
-            self, "Xác nhận",
-            f"Bỏ file khỏi danh sách này?\n{Path(path).name}\n\n"
-            "(Chỉ bỏ khỏi danh sách đang chọn trong app, không xóa file gốc trên máy.)",
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        self.picker.remove_path(path)
-        self._reload()
+        if self.picker.request_remove([path], self):
+            self._reload()
 
     def _on_delete_selected(self):
         paths = self._checked_paths()
         if not paths:
             QMessageBox.information(self, "Chưa chọn file nào", "Hãy tick chọn ít nhất 1 file ở cột đầu bảng.")
             return
-        ten_file = "\n".join(f"- {Path(p).name}" for p in paths)
-        confirm = QMessageBox.question(
-            self, "Xác nhận",
-            f"Bỏ {len(paths)} file đã chọn khỏi danh sách này?\n{ten_file}\n\n"
-            "(Chỉ bỏ khỏi danh sách đang chọn trong app, không xóa file gốc trên máy.)",
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        for p in paths:
-            self.picker.remove_path(p)
-        self._reload()
+        if self.picker.request_remove(paths, self):
+            self._reload()
 
     def _on_delete_all(self):
-        total = self.table.rowCount()
-        if not total:
-            return
-        confirm = QMessageBox.question(
-            self, "Xác nhận",
-            f"Bỏ TẤT CẢ {total} file khỏi danh sách này?\n\n"
-            "(Chỉ bỏ khỏi danh sách đang chọn trong app, không xóa file gốc trên máy.)",
-        )
-        if confirm != QMessageBox.StandardButton.Yes:
-            return
-        self.picker.set_paths([])
-        self._reload()
+        if self.picker.request_remove(self.picker.paths(), self, all_files=True):
+            self._reload()
 
 
 class _SinglePathPicker(QGroupBox):
@@ -350,9 +393,12 @@ class _SinglePathPicker(QGroupBox):
 
     def __init__(self, title, mode="file", file_filter="", parent=None):
         super().__init__(title, parent)
+        self.base_title = title
         self.mode = mode
         self.file_filter = file_filter
-        layout = QHBoxLayout(self)
+        outer = QVBoxLayout(self)
+        layout = QHBoxLayout()
+        outer.addLayout(layout)
         self.txt = QLineEdit()
         self.txt.setReadOnly(True)
         layout.addWidget(self.txt, 1)
@@ -360,9 +406,25 @@ class _SinglePathPicker(QGroupBox):
         btn_open.setToolTip("Mở file/thư mục này lên để kiểm tra.")
         btn_open.clicked.connect(self._on_open)
         layout.addWidget(btn_open)
-        btn = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DirOpenIcon), "Chọn...")
-        btn.clicked.connect(self._on_choose)
-        layout.addWidget(btn)
+        self.btn_choose = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DirOpenIcon), "Chọn...")
+        self.btn_choose.clicked.connect(self._on_choose)
+        layout.addWidget(self.btn_choose)
+        # Thông tin tóm tắt (vd số giáo viên trong file) - chỉ hiện khi có.
+        self.lbl_info = QLabel()
+        self.lbl_info.setWordWrap(True)
+        self.lbl_info.setVisible(False)
+        outer.addWidget(self.lbl_info)
+
+    def set_auto(self, path, info=""):
+        """Nguồn tự lấy từ thư mục dữ liệu chung - ẩn nút Chọn, ghi rõ trên tiêu đề."""
+        self.set_path(path)
+        self.setTitle(f"{self.base_title} - tự lấy từ dữ liệu chung")
+        self.btn_choose.setVisible(False)
+        self.set_info(info)
+
+    def set_info(self, info):
+        self.lbl_info.setText(info)
+        self.lbl_info.setVisible(bool(info))
 
     def _on_choose(self):
         if self.mode == "file":
@@ -722,6 +784,24 @@ class _PublishResultDialog(QDialog):
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
+class _DataSyncWorker(QThread):
+    """Đồng bộ thư mục dữ liệu DuLieuGTCC (data_repo.sync) ở thread riêng."""
+
+    finished_result = Signal(dict)
+
+    def __init__(self, push, reason, parent=None):
+        super().__init__(parent)
+        self.push = push
+        self.reason = reason
+
+    def run(self):
+        try:
+            result = data_repo.sync(push=self.push, reason=self.reason)
+        except Exception as exc:  # không để app crash vì lỗi git
+            result = {"ok": False, "message": str(exc), "backups": []}
+        self.finished_result.emit(result)
+
+
 class _PublishWorker(QThread):
     finished_ok = Signal(dict)
     finished_err = Signal(str)
@@ -732,12 +812,26 @@ class _PublishWorker(QThread):
 
     def run(self):
         try:
+            # Lấy bộ file nguồn mới nhất từ máy khác (và đẩy thay đổi của máy
+            # này lên) trước khi đọc - lỗi mạng thì vẫn chạy với dữ liệu đang
+            # có trên máy, chỉ ghi chú lại.
+            data_sync = None
+            if data_repo.is_git_repo():
+                data_sync = data_repo.sync(push=True, reason="Cập nhật dữ liệu trước khi đăng web")
+                publish_data.apply_auto_sources(self.sources)
             result = publish_data.run_pipeline(self.sources)
+            result["data_sync"] = data_sync
             ok, message = git_publish.push_public_data(
                 f"Cập nhật số liệu giáo viên ({result['generated_at']})"
             )
             result["git_ok"] = ok
             result["git_message"] = message
+            # Gửi data.json mới qua DuLieuGTCC cho các máy khác (mở app là
+            # thấy, không phải tự bấm "Cập nhật && Đăng lên web").
+            if data_repo.is_git_repo() and publish_data.export_data_json_to_shared():
+                result["data_json_sync"] = data_repo.sync(
+                    push=True, reason="Cập nhật dữ liệu app (data.json)"
+                )
             self.finished_ok.emit(result)
         except Exception as exc:  # báo lỗi rõ ràng, không để app crash
             self.finished_err.emit(str(exc))
@@ -786,15 +880,44 @@ class CapNhatWebTab(QWidget):
         guide_box.toggled.connect(self.txt_guide.setVisible)
         outer.addWidget(guide_box)
 
-        self.pick_bien_che = _FileListPicker(
-            'File Excel "BIÊN CHẾ XE KHÓA ..." (mỗi khóa 1 file)',
-            "Excel Files (*.xlsx *.xls)",
+        self.pick_bien_che = self._make_kind_picker(
+            "bien_che_files", 'File Excel "BIÊN CHẾ XE ..." (mỗi khóa 1 file)', "biên chế xe"
         )
         outer.addWidget(self.pick_bien_che)
 
-        self.pick_lich_hoc = _FileListPicker(
-            'File PDF "LICH HOC THUC HANH ..." (mỗi khóa 1 file)',
-            "PDF Files (*.pdf)",
+        # Đồng bộ thư mục dữ liệu chung DuLieuGTCC (git repo riêng).
+        self._data_sync_worker = None
+        self._data_sync_pending = None  # (push, reason) chờ chạy tiếp
+        sync_row = QHBoxLayout()
+        self.lbl_data_sync = QLabel()
+        self.lbl_data_sync.setWordWrap(True)
+        sync_row.addWidget(self.lbl_data_sync, 1)
+        self.btn_data_sync = QPushButton(
+            _icon(self, QStyle.StandardPixmap.SP_BrowserReload), "Đồng bộ dữ liệu chung"
+        )
+        self.btn_data_sync.setToolTip(
+            "Lấy file mới nhất của các máy khác về và đẩy thay đổi của máy này "
+            f"(file chép vào/sửa/xóa trong thư mục {data_repo.DATA_REPO_NAME}) lên GitHub."
+        )
+        self.btn_data_sync.clicked.connect(
+            lambda: self.start_data_sync(push=True, reason="Đồng bộ dữ liệu", manual=True)
+        )
+        sync_row.addWidget(self.btn_data_sync)
+        outer.addLayout(sync_row)
+        root_dir = data_repo.data_root()
+        if data_repo.is_git_repo():
+            self.lbl_data_sync.setText(f"Thư mục dữ liệu chung: {root_dir}")
+        else:
+            self.btn_data_sync.setEnabled(False)
+            self.lbl_data_sync.setText(
+                f"Không đồng bộ được: chưa có git repo {data_repo.DATA_REPO_NAME} cùng cấp "
+                "với thư mục phần mềm." if root_dir is None
+                else f"Không đồng bộ được: {root_dir} chưa phải git repo."
+            )
+
+        self.pick_lich_hoc = self._make_kind_picker(
+            "lich_hoc_files", 'File PDF "LICH HOC THUC HANH ..." (mỗi khóa 1 file)',
+            "lịch học", file_filter="PDF Files (*.pdf)",
         )
         outer.addWidget(self.pick_lich_hoc)
 
@@ -814,13 +937,22 @@ class CapNhatWebTab(QWidget):
         )
         outer.addWidget(self.pick_ho_so_folder)
 
-        self.pick_ket_qua_thi = _SinglePathPicker(
+        self.pick_ket_qua_thi = self._make_kind_picker(
+            "ket_qua_thi_files",
             "File kết quả thi tốt nghiệp (vd \"SỐ LƯỢNG THI ĐẠT TỐT NGHIỆP ...xlsx\") "
-            "- không bắt buộc",
-            mode="file",
-            file_filter="Excel Files (*.xlsx *.xls)",
+            "- không bắt buộc, có thể nhiều file",
+            "kết quả thi tốt nghiệp",
         )
         outer.addWidget(self.pick_ket_qua_thi)
+
+        # Chỉ hiện danh sách để xem/mở/quản lý file - file này có số CCCD,
+        # địa chỉ học viên nên KHÔNG đưa lên web.
+        self.pick_ket_qua_sat_hach = self._make_kind_picker(
+            "ket_qua_sat_hach_files",
+            "File kết quả sát hạch (vd \"DS KQSH OTO NGAY ...xls\") - có thể nhiều file",
+            "kết quả sát hạch",
+        )
+        outer.addWidget(self.pick_ket_qua_sat_hach)
 
         pass_box = QGroupBox(
             "Mật khẩu xem hồ sơ cá nhân giáo viên (áp dụng cho mọi giáo viên)"
@@ -884,7 +1016,127 @@ class CapNhatWebTab(QWidget):
         self.pick_dsgv.set_path(sources.get("dsgv_file", ""))
         self.pick_dsxtl.set_path(sources.get("dsxtl_file", ""))
         self.pick_ho_so_folder.set_path(sources.get("ho_so_folder", ""))
-        self.pick_ket_qua_thi.set_path(sources.get("ket_qua_thi_file", ""))
+        self.pick_ket_qua_thi.set_paths(sources.get("ket_qua_thi_files", []))
+        self.pick_ket_qua_sat_hach.set_paths(sources.get("ket_qua_sat_hach_files", []))
+        self.refresh_auto_sources()
+
+    def _make_kind_picker(self, kind, title, label, file_filter="Excel Files (*.xlsx *.xls)"):
+        """Khung nhiều file cho 1 loại nguồn có thư mục riêng trong dữ liệu
+        chung (publish_data.MULTI_FILE_KINDS): Thêm = chép vào thư mục đó,
+        Xóa = xóa hẳn khỏi thư mục, rồi tự đẩy lên git."""
+        picker = _FileListPicker(
+            title,
+            file_filter,
+            default_dir_fn=lambda: publish_data.kind_dir(kind),
+            import_fn=lambda p: publish_data.copy_into_kind_dir(kind, p),
+            remove_fn=lambda p: publish_data.delete_from_kind_dir(kind, p),
+        )
+        picker.files_changed.connect(
+            lambda: self.start_data_sync(push=True, reason=f"Thêm/xóa file {label}")
+        )
+        folder = publish_data.kind_dir(kind)
+        sub = publish_data.MULTI_FILE_KINDS[kind][0]
+        if folder:
+            picker.setTitle(f"{title} - tự lấy từ thư mục {folder}")
+            picker.setToolTip(
+                f"Tự nhận mọi file trong thư mục:\n{folder}\n(chỉ cần chép file vào đó; "
+                "nút Thêm... cũng chép file vào đó, nút Xóa xóa hẳn file khỏi thư mục)"
+            )
+        else:
+            picker.setToolTip(
+                f'Chưa có thư mục "{data_repo.DATA_REPO_NAME}/{sub}" cùng cấp với thư mục '
+                "phần mềm - tạo/clone thư mục đó để app tự nhận."
+            )
+        return picker
+
+    def _kind_pickers(self):
+        return {
+            "bien_che_files": self.pick_bien_che,
+            "lich_hoc_files": self.pick_lich_hoc,
+            "ket_qua_thi_files": self.pick_ket_qua_thi,
+            "ket_qua_sat_hach_files": self.pick_ket_qua_sat_hach,
+        }
+
+    def refresh_auto_sources(self):
+        """Lấy lại các nguồn tự lấy từ thư mục dữ liệu chung (sau khi đồng bộ
+        có thể có file mới/bị xóa, XML mới...)."""
+        auto = publish_data.auto_sources()
+        for kind, picker in self._kind_pickers().items():
+            if kind in auto:
+                picker.set_paths(auto[kind])
+        for key, picker in (("dsgv_file", self.pick_dsgv), ("dsxtl_file", self.pick_dsxtl)):
+            if key in auto:
+                picker.set_auto(auto[key], self._xml_info(key, auto[key]))
+        if "ho_so_folder" in auto:
+            folder = Path(auto["ho_so_folder"])
+            n = sum(1 for f in folder.rglob("*") if f.is_file() and not f.name.startswith("~$"))
+            self.pick_ho_so_folder.set_auto(str(folder), f"{n} file hồ sơ.")
+
+    @staticmethod
+    def _xml_info(key, path):
+        """Tóm tắt file XML: số giáo viên/xe đang hoạt động + thời điểm xuất
+        (lấy từ tên file, vd DSGV_48_48002_20261108084806.xml)."""
+        import re
+
+        try:
+            if key == "dsgv_file":
+                info = f"{len(roster_xml.parse_dsgv(path))} giáo viên đang hoạt động"
+            else:
+                info = f"{len(roster_xml.parse_dsxtl(path))} xe tập lái đang hoạt động"
+        except Exception as exc:  # file hỏng - vẫn hiện, báo lỗi rõ
+            return f"⚠ Không đọc được file: {exc}"
+        m = re.search(r"_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})\d{2}\.xml$", Path(path).name)
+        if m:
+            y, mo, d, h, mi = m.groups()
+            info += f" - xuất lúc {h}:{mi} ngày {d}/{mo}/{y}"
+        return info + "."
+
+    def start_data_sync(self, push=False, reason="Cập nhật dữ liệu", manual=False):
+        """Đồng bộ DuLieuGTCC ở nền. Gọi lúc mở app (push=False - chỉ lấy
+        về), sau khi Thêm/Xóa file (push=True) và khi bấm nút đồng bộ. Đang
+        chạy dở thì xếp hàng chạy tiếp sau (gộp nhiều yêu cầu thành 1)."""
+        if not data_repo.is_git_repo():
+            return
+        if self._data_sync_worker is not None and self._data_sync_worker.isRunning():
+            prev_push, _, prev_manual = self._data_sync_pending or (False, "", False)
+            self._data_sync_pending = (push or prev_push, reason, manual or prev_manual)
+            return
+        self._data_sync_manual = manual
+        self.btn_data_sync.setEnabled(False)
+        self.btn_data_sync.setText("Đang đồng bộ...")
+        self.lbl_data_sync.setText(
+            "Đang đẩy thay đổi lên và lấy dữ liệu mới nhất..." if push
+            else "Đang lấy dữ liệu mới nhất về..."
+        )
+        self._data_sync_worker = _DataSyncWorker(push, reason)
+        self._data_sync_worker.finished_result.connect(self._on_data_sync_done)
+        self._data_sync_worker.start()
+
+    def _on_data_sync_done(self, result):
+        from datetime import datetime
+
+        self.btn_data_sync.setEnabled(True)
+        self.btn_data_sync.setText("Đồng bộ dữ liệu chung")
+        self.refresh_auto_sources()
+        now = datetime.now().strftime("%H:%M:%S")
+        if result["ok"]:
+            if publish_data.import_shared_data_json():
+                self.log.append(f"[Dữ liệu chung {now}] Đã lấy dữ liệu mới nhất (data.json) từ máy khác.")
+            self.lbl_data_sync.setText(f"✓ Dữ liệu chung đã đồng bộ lúc {now}.")
+            # XML giáo viên/xe có thể vừa đổi - cho các tab khác nạp lại.
+            self.data_published.emit()
+        else:
+            self.lbl_data_sync.setText(f"⚠ Đồng bộ dữ liệu chung lỗi lúc {now} - xem chi tiết bên dưới.")
+        self.log.append(f"[Dữ liệu chung {now}] {result['message']}")
+        if result.get("backups"):
+            QMessageBox.warning(self, "Có file bị sửa cùng lúc ở máy khác", result["message"])
+        elif self._data_sync_manual:
+            box = QMessageBox.information if result["ok"] else QMessageBox.warning
+            box(self, "Đồng bộ dữ liệu chung", result["message"])
+
+        pending, self._data_sync_pending = self._data_sync_pending, None
+        if pending:
+            self.start_data_sync(*pending)
 
     def _current_sources(self):
         return {
@@ -893,7 +1145,8 @@ class CapNhatWebTab(QWidget):
             "dsgv_file": self.pick_dsgv.path(),
             "dsxtl_file": self.pick_dsxtl.path(),
             "ho_so_folder": self.pick_ho_so_folder.path(),
-            "ket_qua_thi_file": self.pick_ket_qua_thi.path(),
+            "ket_qua_thi_files": self.pick_ket_qua_thi.paths(),
+            "ket_qua_sat_hach_files": self.pick_ket_qua_sat_hach.paths(),
         }
 
     def _on_toggle_show_password(self, checked):
@@ -912,6 +1165,9 @@ class CapNhatWebTab(QWidget):
         )
 
     def _on_publish_clicked(self):
+        # Quét lại thư mục dữ liệu chung - nhận cả file vừa chép vào trong
+        # lúc app đang mở.
+        self.refresh_auto_sources()
         sources = self._current_sources()
         if not sources["bien_che_files"]:
             QMessageBox.warning(
@@ -939,6 +1195,20 @@ class CapNhatWebTab(QWidget):
         self.btn_publish.setEnabled(True)
         self.btn_publish.setText("Cập nhật && Đăng lên web")
         self.last_result = result
+        data_json_sync = result.get("data_json_sync")
+        if data_json_sync:
+            self.log.append(
+                "[Dữ liệu chung] Đã gửi dữ liệu mới cho các máy khác."
+                if data_json_sync["ok"]
+                else "[Dữ liệu chung] CHƯA gửi được dữ liệu mới cho các máy khác: "
+                + data_json_sync["message"]
+            )
+        data_sync = result.get("data_sync")
+        if data_sync:
+            self.log.append(f"[Dữ liệu chung] {data_sync['message']}")
+            if data_sync.get("backups"):
+                QMessageBox.warning(self, "Có file bị sửa cùng lúc ở máy khác", data_sync["message"])
+        self.refresh_auto_sources()
         self.btn_view_last_result.setEnabled(True)
 
         log_lines = [
@@ -963,5 +1233,6 @@ class CapNhatWebTab(QWidget):
     def _on_error(self, message):
         self.btn_publish.setEnabled(True)
         self.btn_publish.setText("Cập nhật && Đăng lên web")
+        self.refresh_auto_sources()
         self.log.append(f"LỖI: {message}")
         QMessageBox.critical(self, "Lỗi", message)

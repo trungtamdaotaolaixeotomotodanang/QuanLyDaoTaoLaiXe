@@ -24,6 +24,7 @@ from runtime_paths import app_dir
 from style import apply_style
 from tab_cap_nhat_web import CapNhatWebTab
 from tab_danh_sach_gv import DanhSachGiaoVienTab
+from tab_ket_qua_sat_hach import KetQuaSatHachTab
 from tab_lich_hoc import LichHocTab
 from tab_phan_xe import PhanXeTab
 from tab_tra_cuu import TraCuuTab
@@ -62,6 +63,7 @@ class MainWindow(QMainWindow):
         self.tab_phan_xe = PhanXeTab(model)
         self.tab_tra_cuu_xe = TraCuuXeTab(model)
         self.tab_lich_hoc = LichHocTab(model)
+        self.tab_ket_qua_sat_hach = KetQuaSatHachTab(model)
 
         tabs = QTabWidget()
         tabs.addTab(self.tab_cap_nhat_web, "CẬP NHẬT WEB")
@@ -70,6 +72,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_phan_xe, "PHÂN XE")
         tabs.addTab(self.tab_tra_cuu_xe, "DANH SÁCH XE")
         tabs.addTab(self.tab_lich_hoc, "LỊCH HỌC")
+        tabs.addTab(self.tab_ket_qua_sat_hach, "KẾT QUẢ SÁT HẠCH")
 
         # Nút lấy ngay_hoc_overrides.json (ngày bắt đầu/kết thúc gán tay) +
         # các file công khai khác mới nhất từ máy khác/GitHub - bổ sung cho
@@ -95,6 +98,11 @@ class MainWindow(QMainWindow):
         self.tab_cap_nhat_web.data_published.connect(self._on_data_published)
         self.tab_lich_hoc.lich_hoc_source_added.connect(
             self.tab_cap_nhat_web.pick_lich_hoc.add_path_if_missing
+        )
+        self.tab_lich_hoc.data_files_changed.connect(
+            lambda: self.tab_cap_nhat_web.start_data_sync(
+                push=True, reason="Thêm file lịch học"
+            )
         )
 
     def _on_sync_clicked(self):
@@ -123,6 +131,7 @@ class MainWindow(QMainWindow):
             self.tab_tra_cuu_xe.refresh()
             self.tab_lich_hoc.refresh()
             self.tab_danh_sach_gv.refresh()
+            self.tab_ket_qua_sat_hach.refresh()
             QMessageBox.information(
                 self, "Hoàn tất",
                 "Đã lấy dữ liệu mới nhất (ngày học gán tay, tên GV sửa tay...) "
@@ -150,6 +159,7 @@ class MainWindow(QMainWindow):
         self.tab_tra_cuu_xe.refresh()
         self.tab_lich_hoc.refresh()
         self.tab_danh_sach_gv.refresh()
+        self.tab_ket_qua_sat_hach.refresh()
 
 
 def main():
@@ -158,6 +168,14 @@ def main():
 
     if LoginDialog().exec() != QDialog.Accepted:
         sys.exit(0)
+
+    # Dùng ngay data.json chung (DuLieuGTCC, có từ lần pull trước) nếu mới
+    # hơn bản máy này - lần pull lúc mở app (chạy nền, xem start_data_sync)
+    # mà có bản mới hơn nữa thì tự nạp lại sau.
+    try:
+        publish_data.import_shared_data_json()
+    except Exception:
+        pass
 
     if not DATA_JSON.exists():
         # Chưa đăng dữ liệu lần nào - tạo file rỗng để mở app được, người
@@ -188,6 +206,9 @@ def main():
     publish_data.apply_ngay_hoc_overrides_fallback(model.courses)
     window = MainWindow(model)
     window.show()
+    # Lấy bộ file nguồn mới nhất (thư mục DuLieuGTCC - git repo riêng, cùng
+    # cấp thư mục phần mềm) ở nền, không bắt người dùng chờ lúc mở app.
+    window.tab_cap_nhat_web.start_data_sync(push=False, reason="Mở phần mềm")
     sys.exit(app.exec())
 
 

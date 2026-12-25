@@ -129,12 +129,25 @@ class _LichHocDetailDialog(QDialog):
         return widget
 
     def _on_update(self, ma_khoa, old_pdf_path):
-        start_dir = str(Path(old_pdf_path).parent) if old_pdf_path else ""
+        lich_hoc_dir = publish_data.kind_dir("lich_hoc_files")
+        if lich_hoc_dir:
+            start_dir = str(lich_hoc_dir)
+        else:
+            start_dir = str(Path(old_pdf_path).parent) if old_pdf_path else ""
         new_path, _ = QFileDialog.getOpenFileName(
             self, f"Chọn file lịch học - {ma_khoa}", start_dir, "PDF Files (*.pdf)"
         )
         if not new_path:
             return
+        # Có thư mục dữ liệu chung DuLieuGTCC/LỊCH HỌC: file chọn ở chỗ khác
+        # được chép vào đó (đã có file cùng tên thì dùng luôn file đó) rồi
+        # đẩy lên git - để máy khác cũng có đúng file này.
+        new_path, copied, err = publish_data.import_into_kind_dir("lich_hoc_files", new_path)
+        if err:
+            QMessageBox.warning(self, "Không chép được file", err)
+            return
+        if copied:
+            self.lich_hoc_tab.data_files_changed.emit()
         # Đăng ký file này vào nguồn "lich_hoc_files" của máy này ngay (nếu
         # chưa có) để so khớp được luôn, không phụ thuộc máy này đã "Thêm"
         # đúng file vào tab CẬP NHẬT WEB hay chưa - xem register_lich_hoc_source.
@@ -171,6 +184,9 @@ class LichHocTab(QWidget):
     # để khung chọn file ở đó cũng có file này, không bị ghi đè mất lúc
     # người dùng bấm "Cập nhật && Đăng lên web" sau.
     lich_hoc_source_added = Signal(str)
+    # Phát khi vừa chép thêm file vào thư mục dữ liệu chung (DuLieuGTCC) -
+    # MainWindow nối sang tab CẬP NHẬT WEB để đẩy lên git.
+    data_files_changed = Signal()
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
