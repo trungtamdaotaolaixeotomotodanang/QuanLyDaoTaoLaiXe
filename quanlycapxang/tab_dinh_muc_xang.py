@@ -35,6 +35,8 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QCompleter,
+    QDialog,
+    QDialogButtonBox,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -145,6 +147,19 @@ class DinhMucXangTab(QWidget):
         self.btn_bo_loc.setToolTip("Bỏ hết các lọc đang đặt ở nút ▼ trên tiêu đề cột.")
         self.btn_bo_loc.setEnabled(False)
         form_layout.addWidget(self.btn_bo_loc)
+        # Nút cảnh báo thay cho 2 dòng chữ đỏ dài (vượt định mức / chưa có
+        # định mức) - chỉ hiện khi có vấn đề, bấm mở danh sách + cách sửa.
+        self.btn_canh_bao = QPushButton("⚠ Cảnh báo")
+        self.btn_canh_bao.setStyleSheet(
+            "QPushButton { color: #b3261e; font-weight: 700; background: #fde7e7; "
+            "border: 1px solid #f3b7b7; border-radius: 6px; padding: 4px 12px; }"
+            "QPushButton:hover { background: #fbd5d5; }"
+        )
+        self.btn_canh_bao.setToolTip("Có khóa vượt định mức hoặc chưa có định mức - bấm để xem và sửa.")
+        self.btn_canh_bao.clicked.connect(self._on_canh_bao)
+        self.btn_canh_bao.hide()
+        form_layout.addWidget(self.btn_canh_bao)
+        self._canh_bao_vuot, self._canh_bao_thieu = [], []
         self.btn_export = QPushButton("Xuất Excel...")
         self.btn_export.setToolTip("Xuất đúng bảng đang hiện (theo giáo viên/bộ lọc đang chọn) ra file Excel.")
         self.btn_export.clicked.connect(self._on_export)
@@ -161,8 +176,7 @@ class DinhMucXangTab(QWidget):
             "color: #b3261e; font-weight: 700; background: #fde7e7; "
             "border: 1px solid #f3b7b7; border-radius: 4px; padding: 6px;"
         )
-        self.lbl_vuot.hide()
-        outer.addWidget(self.lbl_vuot)
+        self.lbl_vuot.hide()  # không còn hiện - thay bằng nút "⚠ Cảnh báo"
 
         self.lbl_huong_dan = QLabel(
             "Bấm đúp ô <b>Định mức/HV (lít)</b> để sửa - chỉ áp dụng cho đúng giáo viên + xe + ca "
@@ -200,7 +214,7 @@ class DinhMucXangTab(QWidget):
         self.lbl_missing = QLabel("")
         self.lbl_missing.setWordWrap(True)
         self.lbl_missing.setStyleSheet("color: #b3261e;")
-        outer.addWidget(self.lbl_missing)
+        self.lbl_missing.hide()  # không còn hiện - thay bằng nút "⚠ Cảnh báo"
 
         detail_box = QGroupBox("Căn cứ \"Còn lại\" + chi tiết từng lần cấp (dòng đang chọn)")
         detail_layout = QVBoxLayout(detail_box)
@@ -288,8 +302,9 @@ class DinhMucXangTab(QWidget):
         self._show_rows(rows, " ".join(notes), keep=keep)
 
     def _update_vuot_banner(self, vuot):
+        self._canh_bao_vuot = list(vuot)
+        self._update_canh_bao_button()
         if not vuot:
-            self.lbl_vuot.hide()
             return
         tong_vuot = sum(-r["con_lai"] for r in vuot)
         ds = ", ".join(
@@ -300,7 +315,54 @@ class DinhMucXangTab(QWidget):
         self.lbl_vuot.setText(
             f"⚠ {len(vuot)} khóa đã cấp VƯỢT định mức, tổng vượt {_fmt_so(tong_vuot)} lít: {ds}"
         )
-        self.lbl_vuot.show()
+
+    def _update_canh_bao_button(self):
+        n = len(self._canh_bao_vuot) + len(self._canh_bao_thieu)
+        parts = []
+        if self._canh_bao_vuot:
+            parts.append(f"{len(self._canh_bao_vuot)} vượt định mức")
+        if self._canh_bao_thieu:
+            parts.append(f"{len(self._canh_bao_thieu)} chưa có định mức")
+        self.btn_canh_bao.setText(f"⚠ Cảnh báo ({n})")
+        self.btn_canh_bao.setToolTip(", ".join(parts) + " - bấm để xem và sửa.")
+        self.btn_canh_bao.setVisible(n > 0)
+
+    def _on_canh_bao(self):
+        items = []
+        for r in self._canh_bao_vuot:
+            items.append({
+                "loai": "Vượt định mức", "r": r,
+                "gv": ", ".join(dict.fromkeys(c["giao_vien"] for c in r.get("contribs", []))) or r["giao_vien"],
+                "chi_tiet": f"Định mức {_fmt_so(r['tong'])} lít, đã cấp {_fmt_so(r['da_cap'])} lít "
+                            f"→ vượt {_fmt_so(-r['con_lai'])} lít",
+            })
+        for r in self._canh_bao_thieu:
+            items.append({
+                "loai": "Chưa có định mức", "r": r, "gv": r["giao_vien"],
+                "chi_tiet": f"Đã cấp {_fmt_so(r.get('da_cap'))} lít, chưa có số lít/học viên",
+            })
+        dlg = _CanhBaoDialog(items, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.chon is not None:
+            self._nhay_toi(dlg.chon["r"])
+
+    def _nhay_toi(self, r):
+        """Chọn + cuộn tới dòng của khóa/xe `r` trong bảng (bỏ lọc nếu đang ẩn)."""
+        def tim():
+            for i in range(self.table.rowCount()):
+                it = self.table.item(i, 0)
+                d = it.data(Qt.ItemDataRole.UserRole) if it else None
+                if d and d["ma_khoa"] == r["ma_khoa"] and d["xe"] == r["xe"] and not self.table.isRowHidden(i):
+                    return i
+            return None
+        row = tim()
+        if row is None and self.filter.is_active():
+            self.filter.clear_all()
+            row = tim()
+        if row is None:
+            return
+        self.table.selectRow(row)
+        self.table.scrollToItem(self.table.item(row, _COL_DINH_MUC))
+        self.table.setFocus()
 
     def _show_rows(self, rows, summary_text, keep=None):
         """Đổ `rows` vào bảng (giữ cách sắp xếp + lọc cột đang chọn). keep =
@@ -405,6 +467,8 @@ class DinhMucXangTab(QWidget):
         unique_rows = self.model.dedup_by_khoa_xe(rows)
 
         thieu = [r for r in unique_rows if r["tong"] is None]
+        self._canh_bao_thieu = thieu
+        self._update_canh_bao_button()
         if thieu:
             ds = ", ".join(f"{r['xe']} ({r['ma_khoa']})" for r in thieu)
             self.lbl_missing.setText(
@@ -645,6 +709,68 @@ class DinhMucXangTab(QWidget):
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
         QMessageBox.information(self, "Hoàn tất", f"Đã xuất {len(rows)} khóa ra:\n{path}\n\n{GHI_CHU_TO_DO}")
+
+
+class _CanhBaoDialog(QDialog):
+    """Danh sách cảnh báo (vượt / chưa có định mức) + hướng dẫn sửa từng loại.
+    Bấm đúp 1 dòng (hoặc "Đi tới dòng này") -> đóng, nhảy tới dòng đó ở bảng."""
+
+    _HUONG_DAN = (
+        "<b>Cách sửa:</b>"
+        "<ul style='margin-top:2px'>"
+        "<li><b>Chưa có định mức</b>: bấm đúp ô <b>Định mức/HV (lít)</b> của dòng đó trên bảng, "
+        "gõ số lít cho 1 học viên rồi Enter (chỉ áp dụng cho khóa đó). Muốn dùng cho mọi khóa của "
+        "xe + giáo viên này: sau khi nhập, chuột phải vào dòng → <i>Đặt làm định mức gốc</i>.</li>"
+        "<li><b>Vượt định mức</b>: chọn dòng, xem bảng <i>chi tiết từng lần cấp</i> bên dưới:"
+        "<br>&nbsp;• Phiếu nhập sai/nhập trùng → sửa hoặc xóa ở tab <b>CẤP XĂNG</b> "
+        "(chọn GV/khóa, bấm vào dòng trong lịch sử).<br>&nbsp;• Số học viên sai → sửa ở tab "
+        "<b>KHÓA HỌC</b> (bấm đúp ô Số HV).<br>&nbsp;• Định mức/HV sai → bấm đúp ô "
+        "<b>Định mức/HV</b> trên bảng để sửa.<br>&nbsp;• Đúng là cấp thêm → không cần sửa, "
+        "cảnh báo chỉ để theo dõi.</li></ul>"
+        "Bấm đúp 1 dòng dưới đây để nhảy tới dòng đó trên bảng."
+    )
+
+    def __init__(self, items, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Cảnh báo định mức xăng ({len(items)})")
+        self.resize(1000, 520)
+        self.items, self.chon = items, None
+        v = QVBoxLayout(self)
+        lbl = QLabel(self._HUONG_DAN)
+        lbl.setWordWrap(True)
+        lbl.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(lbl)
+        cols = ["Loại", "Giáo viên", "Khóa", "Xe", "Chi tiết"]
+        self.tbl = QTableWidget(len(items), len(cols))
+        self.tbl.setHorizontalHeaderLabels(cols)
+        self.tbl.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tbl.setSelectionBehavior(QTableWidget.SelectRows)
+        self.tbl.setSelectionMode(QTableWidget.SingleSelection)
+        self.tbl.verticalHeader().setVisible(False)
+        for i, it in enumerate(items):
+            r = it["r"]
+            vals = [it["loai"], it["gv"], f"{r['ma_khoa']} ({r.get('lop', '')})", r["xe"], it["chi_tiet"]]
+            for c, val in enumerate(vals):
+                cell = SortItem(str(val))
+                if c == 0:
+                    cell.setForeground(QColor("#b3261e") if it["loai"] == "Vượt định mức" else QColor("#b26a00"))
+                self.tbl.setItem(i, c, cell)
+        self.tbl.resizeColumnsToContents()
+        self.tbl.horizontalHeader().setStretchLastSection(True)
+        self.tbl.cellDoubleClicked.connect(lambda row, _c: self._chon(row))
+        if items:
+            self.tbl.selectRow(0)
+        v.addWidget(self.tbl, 1)
+        buttons = QDialogButtonBox()
+        btn_di = buttons.addButton("Đi tới dòng này", QDialogButtonBox.ButtonRole.AcceptRole)
+        btn_di.clicked.connect(lambda: self._chon(self.tbl.currentRow()))
+        buttons.addButton("Đóng", QDialogButtonBox.ButtonRole.RejectRole).clicked.connect(self.reject)
+        v.addWidget(buttons)
+
+    def _chon(self, row):
+        if 0 <= row < len(self.items):
+            self.chon = self.items[row]
+            self.accept()
 
 
 def _so_sort_key(v):

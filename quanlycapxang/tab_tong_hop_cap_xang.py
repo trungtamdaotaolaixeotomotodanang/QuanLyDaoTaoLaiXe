@@ -210,7 +210,7 @@ class TongHopCapXangTab(QWidget):
         content = QWidget()
         outer = QVBoxLayout(content)
 
-        box = QGroupBox("Tổng hợp cấp xăng toàn trung tâm")
+        box = QGroupBox()  # không tiêu đề (người dùng thấy thừa)
         form = QVBoxLayout(box)
 
         row1 = QHBoxLayout()
@@ -242,9 +242,6 @@ class TongHopCapXangTab(QWidget):
         self.cbo_group.currentIndexChanged.connect(lambda _: self._render())
         row1.addWidget(self.cbo_group)
 
-        btn_refresh = QPushButton("Làm mới")
-        btn_refresh.clicked.connect(self.refresh)
-        row1.addWidget(btn_refresh)
         form.addLayout(row1)
 
         # Tách riêng bộ lọc thời gian (row2) và hành động (row3) - dồn chung
@@ -279,24 +276,22 @@ class TongHopCapXangTab(QWidget):
         dates.addWidget(self.date_to)
         self.box_dates.setVisible(False)
         row2.addWidget(self.box_dates)
-        row2.addStretch(1)
-        form.addLayout(row2)
 
-        row3 = QHBoxLayout()
+        # Gọn 2 hàng: tóm tắt lọc + Làm mới + Xuất Excel chung hàng thời gian.
+        # Tóm tắt 1 dòng các bộ lọc ĐANG áp dụng (trước chỉ thấy lúc xuất
+        # Excel - dễ tưởng đang xem "tất cả" khi thực ra đã bị lọc hẹp).
+        row2.addSpacing(12)
+        self.lbl_filter_summary = QLabel("")
+        self.lbl_filter_summary.setStyleSheet("color: #5a5f6b; font-style: italic;")
+        row2.addWidget(self.lbl_filter_summary, 1)
+        btn_refresh = QPushButton("Làm mới")
+        btn_refresh.clicked.connect(self.refresh)
+        row2.addWidget(btn_refresh)
         self.btn_export = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogSaveButton), "Xuất Excel...")
         self.btn_export.setToolTip("Xuất các phiếu đang hiện (theo bộ lọc) ra file Excel nhiều sheet.")
         self.btn_export.clicked.connect(self._on_export)
-        row3.addWidget(self.btn_export)
-        row3.addStretch(1)
-        form.addLayout(row3)
-
-        # Tóm tắt 1 dòng các bộ lọc ĐANG áp dụng - trước đây chỉ thấy được
-        # lúc xuất Excel (_filter_description() ghi vào hộp thoại), chọn
-        # "Kỳ nhanh"/tự gõ Từ ngày-Đến ngày không thấy ngay đang lọc gì, dễ
-        # tưởng đang xem "tất cả" khi thực ra đã bị lọc hẹp.
-        self.lbl_filter_summary = QLabel("")
-        self.lbl_filter_summary.setStyleSheet("color: #5a5f6b; font-style: italic;")
-        form.addWidget(self.lbl_filter_summary)
+        row2.addWidget(self.btn_export)
+        form.addLayout(row2)
 
         outer.addWidget(box)
 
