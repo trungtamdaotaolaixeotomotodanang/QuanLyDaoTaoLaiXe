@@ -177,7 +177,7 @@ def _mon(diem, kq):
 
 
 TN_COLUMNS = ["Lần", "Kỳ (ngày thi)", "Kết quả", "Nội dung trượt/vắng", "Khóa (file kết quả)", "Hạng"]
-SH_COLUMNS = ["Lần", "Ngày sát hạch", "Kỳ sát hạch", "Hạng", "Nội dung SH",
+SH_COLUMNS = ["Lần", "Kỳ SH (ngày sát hạch)", "Mã kỳ SH", "Hạng", "Nội dung SH",
               "Lý thuyết", "Hình", "Đường", "Kết quả sát hạch"]
 
 

@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
 )
 
 import attach_files
-import exam_extras
 import ket_qua_sat_hach as kqsh
 import publish_data
 from excel_filter import TableFilter
@@ -41,11 +40,11 @@ TAT_CA = "(Tất cả)"
 CHUA_GHEP = "(Chưa ghép được với biên chế xe)"
 
 MAIN_COLUMNS = [
-    "Ngày SH", "Kỳ SH", "SBD", "Họ và tên", "Ngày sinh", "Hạng", "Nội dung SH",
+    "Kỳ SH (ngày SH)", "Mã kỳ SH", "SBD", "Họ và tên", "Ngày sinh", "Hạng", "Nội dung SH",
     "Lý thuyết", "Hình", "Đường", "Kết quả", "Lần thi", "Lớp", "Giáo viên", "Xe",
 ]
 HISTORY_COLUMNS = [
-    "Lần thi", "Ngày SH", "Kỳ SH", "SBD", "Hạng", "Nội dung SH",
+    "Lần thi", "Kỳ SH (ngày SH)", "Mã kỳ SH", "SBD", "Hạng", "Nội dung SH",
     "Lý thuyết", "Hình", "Đường", "Kết quả", "File",
 ]
 SUMMARY_COLUMNS = ["Lượt thi", "Học viên", "Đạt", "Rớt", "Vắng", "Tỷ lệ đạt"]
@@ -101,13 +100,8 @@ class KetQuaSatHachTab(QWidget):
         self.records = []
         self.warnings = []
         self._rows = []  # các lượt thi đang hiển thị (sau lọc)
-        self._ky_tn_keys = None  # học viên của kỳ tốt nghiệp đang chọn (None = mọi kỳ)
-        # Kết quả thi tốt nghiệp (có kỳ) - nạp nền, dùng chung với TRA CỨU.
-        self._provider = exam_extras.provider(model)
-        self._provider.loaded.connect(self._fill_ky_tn)
         self._build_ui()
         self.refresh()
-        self._fill_ky_tn()
 
     # ---------------- giao diện ----------------
     def _build_ui(self):
@@ -127,14 +121,14 @@ class KetQuaSatHachTab(QWidget):
             row.addWidget(cbo, stretch)
             return cbo
 
-        self.cbo_ky = combo("Kỳ sát hạch:", row1, 2)
-        self.cbo_ky_tn = combo("Kỳ tốt nghiệp:", row1, 2)
-        self.cbo_ky_tn.setToolTip(
-            "Chỉ hiện kết quả sát hạch của học viên thi tốt nghiệp ở kỳ này (kỳ = \"Ngày TN\" "
-            "trong file kết quả thi tốt nghiệp) - xem học viên kỳ đó đạt/rớt sát hạch ra sao."
+        # Kỳ sát hạch = cột "Ngày sát hạch" trong file kết quả sát hạch (kỳ
+        # thi SAU tốt nghiệp - khác kỳ tốt nghiệp ở tab TRA CỨU).
+        self.cbo_ky = combo("Kỳ sát hạch (ngày SH):", row1, 2)
+        self.cbo_ky.setMaxVisibleItems(20)
+        self.cbo_ky.setToolTip(
+            "Kỳ sát hạch = cột \"Ngày sát hạch\" trong file kết quả sát hạch. Chọn 1 kỳ để xem "
+            "mọi học viên đạt/rớt/vắng sát hạch của kỳ đó."
         )
-        self.cbo_ky_tn.currentIndexChanged.disconnect(self._apply_filter)
-        self.cbo_ky_tn.currentIndexChanged.connect(self._on_ky_tn_changed)
         self.cbo_hang = combo("Hạng:", row1)
         self.cbo_ket_qua = combo("Kết quả:", row1)
         self.cbo_noi_dung = combo("Nội dung:", row1)
@@ -262,10 +256,31 @@ class KetQuaSatHachTab(QWidget):
             cbo.setCurrentIndex(idx if idx >= 0 else 0)
             cbo.blockSignals(False)
 
-        kys = {}
+        # Giữ kỳ đang chọn theo NGÀY (nhãn đổi khi số đạt/rớt đổi).
+        old_ngay = getattr(self, "_ky_labels", {}).get(self.cbo_ky.currentText())
+        self._ky_labels = {}  # nhãn trong ô chọn -> ngày sát hạch
+        counts = {}
         for r in self.records:
-            kys.setdefault(self._ky_label(r), _date_sort(r["ngay_sh"]))
-        refill(self.cbo_ky, sorted(kys, key=lambda k: kys[k], reverse=True))
+            c = counts.setdefault(r["ngay_sh"], {"Đạt": 0, "Rớt": 0, "Vắng": 0, "ma_ky": set()})
+            c[r["trang_thai"]] = c.get(r["trang_thai"], 0) + 1
+            if r["ma_ky"]:
+                c["ma_ky"].add(r["ma_ky"])
+        labels = []
+        for ngay in sorted(counts, key=_date_sort, reverse=True):
+            c = counts[ngay]
+            parts = [f"{c['Đạt']} đạt", f"{c['Rớt']} rớt"] + ([f"{c['Vắng']} vắng"] if c["Vắng"] else [])
+            label = f"{ngay or '(không rõ ngày)'} - {', '.join(parts)}"
+            if c["ma_ky"]:
+                label += f" (mã kỳ {', '.join(sorted(c['ma_ky']))})"
+            self._ky_labels[label] = ngay
+            labels.append(label)
+        refill(self.cbo_ky, labels)
+        if old_ngay is not None:
+            for label, ngay in self._ky_labels.items():
+                if ngay == old_ngay:
+                    self.cbo_ky.blockSignals(True)
+                    self.cbo_ky.setCurrentText(label)
+                    self.cbo_ky.blockSignals(False)
         refill(self.cbo_hang, sorted({r["hang"] for r in self.records if r["hang"]}))
         refill(self.cbo_ket_qua, ["Đạt", "Rớt", "Vắng"])
         refill(self.cbo_noi_dung, ["SH lần đầu", "SH lại"])
@@ -275,34 +290,6 @@ class KetQuaSatHachTab(QWidget):
             key=attach_files.given_name_sort_key,
         )
         refill(self.cbo_gv, [CHUA_GHEP] + gv_names)
-
-    def _fill_ky_tn(self):
-        extras = self._provider.extras
-        current = self.cbo_ky_tn.currentData()
-        self.cbo_ky_tn.blockSignals(True)
-        self.cbo_ky_tn.clear()
-        if extras is None:
-            self.cbo_ky_tn.addItem("(đang tải...)", None)
-        else:
-            self.cbo_ky_tn.addItem(TAT_CA, None)
-            for label, ky in exam_extras.ky_choices(extras):
-                self.cbo_ky_tn.addItem(label, ky)
-            idx = self.cbo_ky_tn.findData(current) if current is not None else -1
-            self.cbo_ky_tn.setCurrentIndex(idx if idx >= 0 else 0)
-        self.cbo_ky_tn.blockSignals(False)
-        self._on_ky_tn_changed()
-
-    def _on_ky_tn_changed(self, *_):
-        ky = self.cbo_ky_tn.currentData()
-        extras = self._provider.extras
-        self._ky_tn_keys = (
-            exam_extras.keys_of_ky(extras, ky) if ky is not None and extras is not None else None
-        )
-        self._apply_filter()
-
-    @staticmethod
-    def _ky_label(r):
-        return f"{r['ngay_sh']} (mã kỳ {r['ma_ky']})" if r["ma_ky"] else r["ngay_sh"]
 
     def _filtered(self):
         ky = self.cbo_ky.currentText()
@@ -314,9 +301,7 @@ class KetQuaSatHachTab(QWidget):
         latest_only = self.chk_latest.isChecked()
         rows = []
         for r in self.records:
-            if ky not in ("", TAT_CA) and self._ky_label(r) != ky:
-                continue
-            if self._ky_tn_keys is not None and tuple(r["key"]) not in self._ky_tn_keys:
+            if ky not in ("", TAT_CA) and self._ky_labels.get(ky) != r["ngay_sh"]:
                 continue
             if hang not in ("", TAT_CA) and r["hang"] != hang:
                 continue
