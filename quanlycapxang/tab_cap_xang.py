@@ -227,28 +227,25 @@ def parse_so_phieu(text):
 
 
 class _StatChip(QWidget):
-    """1 ô nhỏ nổi bật 1 số liệu (vd "426 lít" + nhãn "Tổng định mức") - dùng
-    cho khối Định mức thay vì 1 khối chữ dài, để liếc qua là thấy ngay 3 số
-    quan trọng (Tổng/Đã cấp/Còn lại) mà không cần đọc câu chữ."""
+    """1 số liệu định mức dạng 1 dòng "Nhãn: 426 lít" (gọn chiều cao - màn
+    hình khách nhỏ, xem _build_ui)."""
 
     def __init__(self, caption, parent=None):
         super().__init__(parent)
-        self.setObjectName("statChip")
-        v = QVBoxLayout(self)
-        v.setContentsMargins(10, 3, 10, 3)
-        v.setSpacing(0)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 18, 0)
+        h.setSpacing(6)
+        self.lbl_caption = QLabel(caption + ":")
+        self.lbl_caption.setStyleSheet("color: #6c757d; font-weight: 600; background: transparent;")
         self.lbl_value = QLabel("—")
-        self.lbl_caption = QLabel(caption)
-        self.lbl_caption.setStyleSheet("color: #6c757d; font-weight: 600; font-size: 9pt; background: transparent;")
-        v.addWidget(self.lbl_value)
-        v.addWidget(self.lbl_caption)
-        self.setStyleSheet("#statChip { background: #f7f8fa; border: 1px solid #e1e4ea; border-radius: 8px; }")
+        h.addWidget(self.lbl_caption)
+        h.addWidget(self.lbl_value)
         self.set_value("—")
 
     def set_value(self, text, color="#1f2328"):
         self.lbl_value.setText(text)
         self.lbl_value.setStyleSheet(
-            f"font-size: 13pt; font-weight: 700; color: {color}; background: transparent;"
+            f"font-size: 12pt; font-weight: 700; color: {color}; background: transparent;"
         )
 
 
@@ -343,30 +340,36 @@ class CapXangTab(QWidget):
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        # Bọc toàn bộ trong QScrollArea - lưới an toàn cho màn hình nhỏ/cũ:
-        # còn đủ chỗ thì mọi thứ hiện đúng như trước (stack vẫn nhận hết
-        # stretch=1 như thiết kế gốc), hết chỗ thì cuộn được thay vì bị bóp
-        # chỉ còn 1-2 dòng bảng lịch sử.
+        # MỘT khung duy nhất (không chia 3 hộp Chọn GV/Định mức/Cấp xăng như
+        # trước) - màn hình khách nhỏ, thao tác chủ yếu ở phần cấp xăng. Mọi
+        # hàng dùng chung 1 kiểu lưới 4 cột (nhãn | ô | nhãn | ô, cùng độ
+        # rộng nhãn _NHAN_RONG + cùng stretch) nên phần chọn GV/khóa ở trên
+        # và phần nhập ở trong stack thẳng cột với nhau.
+        # Bọc ngoài bằng QScrollArea - màn hình nhỏ hơn nữa thì cuộn được.
         content = QWidget()
         outer = QVBoxLayout(content)
-        # Lề/khoảng cách nhỏ - màn hình laptop 1366x768 phải thấy đủ cả
-        # form lẫn vài dòng lịch sử mà không phải cuộn.
         outer.setContentsMargins(6, 4, 6, 4)
         outer.setSpacing(4)
-        outer.addWidget(self._build_selector_box())
 
-        # QStackedWidget thay vì ẩn/hiện từng widget riêng lẻ (box_dinh_muc/
-        # box_entry/tbl_history/lbl_history_total) - cách cũ để lại 1 mình
-        # selector box với layout Preferred-size, không có gì nhận stretch,
-        # nên Qt rải khoảng trống thừa vào CHÍNH selector box (và cả vài
-        # khoảng trống rải rác khác) làm màn hình rỗng trông vỡ layout. Dồn
-        # 2 trạng thái (chưa chọn đủ / đã chọn đủ) vào 2 "trang" của 1
-        # QStackedWidget nhận stretch=1 thì trang nào đang hiện cũng tự
-        # chiếm đúng phần không gian còn lại, không bị lệch.
+        self.card = QFrame()
+        self.card.setObjectName("capXangCard")
+        self.card.setStyleSheet(
+            "#capXangCard { background: #ffffff; border: 1px solid #dde1e8; border-radius: 8px; }"
+            "#capXangCard QStackedWidget, #cxPage { background: #ffffff; }"
+            + _NUT_CHON_QSS
+        )
+        card_v = QVBoxLayout(self.card)
+        card_v.setContentsMargins(10, 8, 10, 8)
+        card_v.setSpacing(6)
+        card_v.addLayout(self._build_selector_grid())
+
+        # QStackedWidget: trang 0 = chưa chọn đủ GV/khóa (lời nhắc), trang 1 =
+        # đủ (định mức + form cấp + lịch sử) - trang nào cũng nhận stretch=1.
         self.stack = QStackedWidget()
         self.stack.addWidget(self._build_placeholder_page())
         self.stack.addWidget(self._build_detail_page())
-        outer.addWidget(self.stack, 1)
+        card_v.addWidget(self.stack, 1)
+        outer.addWidget(self.card, 1)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -378,11 +381,12 @@ class CapXangTab(QWidget):
 
     def _build_placeholder_page(self):
         page = QWidget()
+        page.setObjectName("cxPage")
         v = QVBoxLayout(page)
         v.addStretch(1)
         icon_lbl = QLabel("⛽")
         icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon_lbl.setStyleSheet("font-size: 42pt; background: transparent;")
+        icon_lbl.setStyleSheet("font-size: 32pt; background: transparent;")
         v.addWidget(icon_lbl)
         self.lbl_placeholder = QLabel("")
         self.lbl_placeholder.setWordWrap(True)
@@ -392,29 +396,53 @@ class CapXangTab(QWidget):
         v.addStretch(1)
         return page
 
+    @staticmethod
+    def _form_grid():
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        return grid
+
     def _build_detail_page(self):
         page = QWidget()
+        page.setObjectName("cxPage")
         v = QVBoxLayout(page)
         v.setContentsMargins(0, 0, 0, 0)
-        v.setSpacing(4)
+        v.setSpacing(6)
 
         self.lbl_xe_canh_bao = QLabel("")
         self.lbl_xe_canh_bao.setWordWrap(True)
         self.lbl_xe_canh_bao.setStyleSheet(
             "background: #fff1dc; border: 1px solid #f0c48a; border-radius: 4px; "
-            "padding: 6px; color: #5a3b00; font-weight: 600;"
+            "padding: 4px; color: #5a3b00; font-weight: 600;"
         )
         self.lbl_xe_canh_bao.hide()
         v.addWidget(self.lbl_xe_canh_bao)
 
-        self.box_dinh_muc = self._build_dinh_muc_box()
-        v.addWidget(self.box_dinh_muc)
-
-        self.box_entry = self._build_entry_box()
+        # Định mức (1 dòng) + form cấp xăng chung 1 lưới.
+        self.box_entry = QWidget()
+        self.box_entry.setObjectName("cxPage")
+        grid = self._form_grid()
+        self.box_entry.setLayout(grid)
+        self._build_dinh_muc_row(grid, 0)
+        self._build_entry_rows(grid, 1)
         v.addWidget(self.box_entry)
+        self.box_dinh_muc = self.box_entry  # tooltip định mức gắn vào khung nhập
 
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setStyleSheet("color: #e1e4ea;")
+        v.addWidget(line)
+
+        # Tiêu đề + Tổng + nút Mở to/Xuất Excel chung 1 hàng (gọn chiều cao).
         history_header = QHBoxLayout()
         history_header.addWidget(QLabel("Lịch sử các lần cấp trước:"))
+        self.lbl_history_total = QLabel("")
+        self.lbl_history_total.setStyleSheet("font-weight: 700;")
+        history_header.addWidget(self.lbl_history_total)
         history_header.addStretch(1)
         self.btn_export = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogSaveButton), "Xuất Excel...")
         self.btn_export.clicked.connect(self._on_export)
@@ -432,13 +460,12 @@ class CapXangTab(QWidget):
         self.tbl_history.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tbl_history.setSortingEnabled(True)
         self.tbl_history.cellClicked.connect(self._on_history_row_clicked)
-        self.tbl_history.setMinimumHeight(110)  # luôn thấy ít nhất ~3 dòng
+        self.tbl_history.setMinimumHeight(100)  # luôn thấy ít nhất ~2-3 dòng
         v.addWidget(self.tbl_history, 1)
-        add_expand_button(self.tbl_history, "Lịch sử cấp xăng")
-
-        self.lbl_history_total = QLabel("")
-        self.lbl_history_total.setStyleSheet("font-weight: 700;")
-        v.addWidget(self.lbl_history_total)
+        btn_mo_to = add_expand_button(self.tbl_history, "Lịch sử cấp xăng")
+        if btn_mo_to is not None:  # dời nút từ dưới bảng lên hàng tiêu đề
+            v.removeWidget(btn_mo_to)
+            history_header.insertWidget(history_header.count() - 1, btn_mo_to)
         return page
 
     @staticmethod
@@ -448,10 +475,8 @@ class CapXangTab(QWidget):
         combo.setInsertPolicy(QComboBox.NoInsert)
         return combo
 
-    def _build_selector_box(self):
-        box = QGroupBox("Chọn giáo viên / khóa học")
-        grid = QGridLayout(box)
-        grid.setHorizontalSpacing(10)
+    def _build_selector_grid(self):
+        grid = self._form_grid()
 
         grid.addWidget(_nhan_form("Giáo viên:"), 0, 0)
         self.cbo_teacher = self._make_searchable_combo()
@@ -469,69 +494,50 @@ class CapXangTab(QWidget):
         self.cbo_khoa.currentIndexChanged.connect(self._on_khoa_index_changed)
         self.cbo_khoa.lineEdit().editingFinished.connect(self._on_khoa_editing_finished)
         grid.addWidget(self.cbo_khoa, 0, 3)
+        # Biển số xe nằm ở phần nhập (_build_entry_rows) - vẫn là self.cbo_xe,
+        # logic 3 ô liên kết (_settle_selectors_once) không đổi.
+        return grid
 
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(3, 1)
-
-        # Biển số xe ĐẶT Ở Ô "Cấp xăng" (_build_entry_box), ngay cạnh Ngày
-        # cấp - vẫn là `self.cbo_xe`, chỉ đổi VỊ TRÍ hiển thị, không đổi gì
-        # về logic 3 ô liên kết (_settle_selectors_once vẫn đọc/ghi đúng
-        # combobox này như trước).
-
-        return box
-
-    def _build_dinh_muc_box(self):
-        box = QGroupBox("Định mức")
-        v = QVBoxLayout(box)
-        v.setSpacing(4)
-
-        # 3 ô số + 2 nút trên CÙNG 1 hàng (gọn chiều cao cho màn hình nhỏ).
-        chips = QHBoxLayout()
-        self.chip_tong = _StatChip("Tổng định mức")
+    def _build_dinh_muc_row(self, grid, r):
+        grid.addWidget(_nhan_form("Định mức:"), r, 0)
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        self.chip_tong = _StatChip("Tổng")
         self.chip_da_cap = _StatChip("Đã cấp")
         self.chip_con_lai = _StatChip("Còn lại")
-        chips.addWidget(self.chip_tong, 1)
-        chips.addWidget(self.chip_da_cap, 1)
-        chips.addWidget(self.chip_con_lai, 1)
-        self.btn_sua_dinh_muc = QPushButton("Sửa định mức...")
-        self.btn_sua_dinh_muc.clicked.connect(self._on_sua_dinh_muc)
-        chips.addWidget(self.btn_sua_dinh_muc)
-        self.btn_dinh_muc_goc = QPushButton("Dùng định mức gốc")
-        self.btn_dinh_muc_goc.clicked.connect(self._on_dung_dinh_muc_goc)
-        chips.addWidget(self.btn_dinh_muc_goc)
-        v.addLayout(chips)
-
+        row.addWidget(self.chip_tong)
+        row.addWidget(self.chip_da_cap)
+        row.addWidget(self.chip_con_lai)
         self.lbl_dinh_muc_note = _NoteLabel("")  # rỗng thì ẩn - không chiếm chỗ
         self.lbl_dinh_muc_note.setWordWrap(True)
-        v.addWidget(self.lbl_dinh_muc_note)
-        return box
+        row.addWidget(self.lbl_dinh_muc_note, 1)
+        row.addStretch(0)
+        self.btn_sua_dinh_muc = QPushButton("Sửa định mức...")
+        self.btn_sua_dinh_muc.clicked.connect(self._on_sua_dinh_muc)
+        row.addWidget(self.btn_sua_dinh_muc)
+        self.btn_dinh_muc_goc = QPushButton("Dùng định mức gốc")
+        self.btn_dinh_muc_goc.clicked.connect(self._on_dung_dinh_muc_goc)
+        row.addWidget(self.btn_dinh_muc_goc)
+        grid.addLayout(row, r, 1, 1, 3)
 
-    def _build_entry_box(self):
-        box = QGroupBox("Cấp xăng")
-        grid = QGridLayout(box)
-        grid.setHorizontalSpacing(10)
-        grid.setVerticalSpacing(6)
-
-        # Lưới 2 cột nhãn:ô, xếp từng CẶP liên quan cùng 1 hàng cho dễ đọc -
-        # Ngày/Biển số (khi nào, xe nào), Nhiên liệu/Loại sổ (cấp gì, ghi sổ
-        # nào), Số lượng/Số phiếu (bao nhiêu, phiếu số mấy), Ghi chú cuối.
-        grid.addWidget(_nhan_form("Ngày cấp:"), 0, 0)
+    def _build_entry_rows(self, grid, r0):
+        # Xếp từng CẶP liên quan cùng 1 hàng: Ngày/Biển số (khi nào, xe nào),
+        # Nhiên liệu/Loại sổ (cấp gì, sổ nào), Số lượng/Số phiếu, Ghi chú/nút.
+        grid.addWidget(_nhan_form("Ngày cấp:"), r0, 0)
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("dd/MM/yyyy")
         self.date_edit.setDate(QDate.currentDate())
-        grid.addWidget(self.date_edit, 0, 1)
+        grid.addWidget(self.date_edit, r0, 1)
 
-        grid.addWidget(_nhan_form("Biển số xe:"), 0, 2)
+        grid.addWidget(_nhan_form("Biển số xe:"), r0, 2)
         self.cbo_xe = self._make_searchable_combo()
         self.cbo_xe.lineEdit().setPlaceholderText("Nhập hoặc chọn...")
         self.cbo_xe.activated.connect(lambda _i: self._on_selector_changed("xe"))
         self.cbo_xe.lineEdit().editingFinished.connect(lambda: self._on_selector_changed("xe"))
-        grid.addWidget(self.cbo_xe, 0, 3)
+        grid.addWidget(self.cbo_xe, r0, 3)
 
-        box.setStyleSheet(_NUT_CHON_QSS)
-
-        grid.addWidget(_nhan_form("Nhiên liệu:"), 1, 0)
+        grid.addWidget(_nhan_form("Nhiên liệu:"), r0 + 1, 0)
         self.grp_nhien_lieu = QButtonGroup(self)
         hang_nl = QHBoxLayout()
         hang_nl.setSpacing(8)
@@ -541,39 +547,35 @@ class CapXangTab(QWidget):
             hang_nl.addWidget(btn)
         hang_nl.addStretch(1)
         self.grp_nhien_lieu.buttonClicked.connect(lambda b: self._on_nhien_lieu_changed(b.text()))
-        grid.addLayout(hang_nl, 1, 1)
+        grid.addLayout(hang_nl, r0 + 1, 1)
 
-        # Loại sổ cùng hàng với Nhiên liệu (gọn chiều cao).
-        grid.addWidget(_nhan_form("Loại sổ:"), 1, 2)
+        grid.addWidget(_nhan_form("Loại sổ:"), r0 + 1, 2)
         self.grp_loai_so = QButtonGroup(self)
         self.hang_loai_so = QHBoxLayout()
         self.hang_loai_so.setSpacing(8)
         self.hang_loai_so.addStretch(1)
-        grid.addLayout(self.hang_loai_so, 1, 3)
+        grid.addLayout(self.hang_loai_so, r0 + 1, 3)
 
-        grid.addWidget(_nhan_form("Số lượng:"), 2, 0)
+        grid.addWidget(_nhan_form("Số lượng:"), r0 + 2, 0)
         self.txt_so_luong = QLineEdit()
         self.txt_so_luong.setValidator(QRegularExpressionValidator(_SO_LUONG_KY_TU_RE))
         self.txt_so_luong.setPlaceholderText("vd: 2x30, 4x20, 20, 50")
         self.txt_so_luong.setToolTip(_GHI_CHU_SO_LUONG)
         self.txt_so_luong.returnPressed.connect(self._on_submit)
-        grid.addWidget(self.txt_so_luong, 2, 1)
+        grid.addWidget(self.txt_so_luong, r0 + 2, 1)
 
-        grid.addWidget(_nhan_form("Số phiếu:"), 2, 2)
+        grid.addWidget(_nhan_form("Số phiếu:"), r0 + 2, 2)
         self.txt_so_phieu = QLineEdit()
         self.txt_so_phieu.setValidator(QRegularExpressionValidator(_SO_PHIEU_KY_TU_RE))
         self.txt_so_phieu.setPlaceholderText("vd: 2,3,4 hoặc 2-4")
         self.txt_so_phieu.setToolTip(_GHI_CHU_SO_PHIEU)
-        grid.addWidget(self.txt_so_phieu, 2, 3)
+        grid.addWidget(self.txt_so_phieu, r0 + 2, 3)
 
-        grid.addWidget(_nhan_form("Ghi chú:"), 3, 0)
+        grid.addWidget(_nhan_form("Ghi chú:"), r0 + 3, 0)
         self.txt_ghi_chu = QLineEdit()
-        grid.addWidget(self.txt_ghi_chu, 3, 1)
+        grid.addWidget(self.txt_ghi_chu, r0 + 3, 1)
 
         self._chon_nhien_lieu(NHIEN_LIEU_OPTIONS[0])
-
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(3, 1)
 
         row_nut = QHBoxLayout()
         self.btn_submit = QPushButton(_icon(self, QStyle.StandardPixmap.SP_DialogApplyButton), "Cấp xăng")
@@ -592,9 +594,7 @@ class CapXangTab(QWidget):
         self.lbl_submit_status.setStyleSheet("color: #1a7f37; font-weight: 600;")
         row_nut.addWidget(self.lbl_submit_status)
         row_nut.addStretch(1)
-        # Nút Cấp xăng cùng hàng với Ghi chú (cột bên phải).
-        grid.addLayout(row_nut, 3, 3)
-        return box
+        grid.addLayout(row_nut, r0 + 3, 3)
 
     @staticmethod
     def _nut_chon(text):
