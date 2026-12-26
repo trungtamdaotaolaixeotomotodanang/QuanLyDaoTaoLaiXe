@@ -45,6 +45,7 @@ from excel_filter import SORT_ROLE, SortItem, TableFilter, raw_sort_key
 from excel_export import ReportWorkbook, ask_new_output_path
 from table_expand import add_expand_button
 from style import icon as _icon
+from fast_fill import fast_fill
 
 _MAU_CAN_DIEN = QColor("#fff1dc")  # cam nhạt - ô Giáo viên/Khóa còn trống, cần bấm chọn
 _MAU_TRANG = QColor("#ffffff")
@@ -357,7 +358,8 @@ class DienDuLieuPanel(QWidget):
             self._candidates_by_row.append(candidates)
             fill_values.append(logic.autofill_for_row(candidates))
 
-        self._build_result_table(n_kept, fill_values)
+        with fast_fill(self.tbl_result):  # không treo app khi sổ dài
+            self._build_result_table(n_kept, fill_values)
 
         so_dong = len(self._source_rows)
         ca_hai = sum(1 for gv, khoa in fill_values if gv and khoa)

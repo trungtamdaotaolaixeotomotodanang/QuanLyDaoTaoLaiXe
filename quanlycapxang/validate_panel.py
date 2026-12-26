@@ -148,7 +148,6 @@ class ValidateSheetPanel(QWidget):
         self.tbl_preview.setMaximumHeight(320)
         self.tbl_preview.setAlternatingRowColors(True)
         self.tbl_preview.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        self.tbl_preview.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.tbl_preview.setSortingEnabled(True)
         self.tbl_preview.cellClicked.connect(self._on_preview_row_clicked)
         self.tbl_preview.setToolTip(
@@ -353,8 +352,14 @@ class ValidateSheetPanel(QWidget):
         self.issues_changed.emit(0, 0)
 
     def _fill_preview_table(self):
+        # Đổ nhanh: tắt vẽ + tắt tự giãn cột trong lúc đổ (để ResizeToContents
+        # thì MỖI ô thay đổi Qt lại đo lại cả cột - sổ ~1000 dòng treo app
+        # nhiều phút, "Not Responding"), giãn cột 1 lần ở cuối.
+        self.tbl_preview.setUpdatesEnabled(False)
         self.tbl_preview.setSortingEnabled(False)
         self.preview_filter.clear_all()  # file/sheet mới -> bỏ lọc cột cũ
+        self.tbl_preview.setRowCount(0)
+        self.tbl_preview.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.tbl_preview.setColumnCount(len(self._headers))
         self.tbl_preview.setHorizontalHeaderLabels(self._headers)
         self.tbl_preview.setRowCount(len(self._rows))
@@ -371,6 +376,8 @@ class ValidateSheetPanel(QWidget):
                     item.setData(Qt.ItemDataRole.UserRole, rn)
                 self.tbl_preview.setItem(r, c, item)
         self.tbl_preview.setSortingEnabled(True)
+        self.tbl_preview.resizeColumnsToContents()
+        self.tbl_preview.setUpdatesEnabled(True)
         self.edit_search.blockSignals(True)
         self.edit_search.clear()
         self.edit_search.blockSignals(False)
@@ -520,7 +527,12 @@ class ValidateSheetPanel(QWidget):
         self.issues_changed.emit(so_loi, so_canh_bao)
 
     def _fill_issues_table(self, issues):
+        hdr = self.tbl_issues.horizontalHeader()
+        self.tbl_issues.setUpdatesEnabled(False)
         self.tbl_issues.setSortingEnabled(False)
+        self.tbl_issues.setRowCount(0)
+        for c in range(3):  # tạm tắt tự giãn cột lúc đổ (xem _fill_preview_table)
+            hdr.setSectionResizeMode(c, QHeaderView.Interactive)
         self.tbl_issues.setRowCount(len(issues))
         for r, it in enumerate(issues):
             mau = _MAU_LOI if it["severity"] == "loi" else _MAU_CANH_BAO
@@ -537,8 +549,11 @@ class ValidateSheetPanel(QWidget):
                     item.setData(SORT_ROLE, float(it["row"]))  # dòng 9 trước dòng 10
                 self.tbl_issues.setItem(r, c, item)
         self.tbl_issues.setSortingEnabled(True)
+        for c in range(3):
+            hdr.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         self.issues_filter.apply()
         self.tbl_issues.resizeRowsToContents()
+        self.tbl_issues.setUpdatesEnabled(True)
 
     def _apply_preview_colors(self, issues):
         """Tô chữ ĐỎ (lỗi)/CAM (cảnh báo) cho đúng Ô bị báo vấn đề trong bảng
@@ -546,6 +561,13 @@ class ValidateSheetPanel(QWidget):
         tổ hợp nhiều cột cách nhau " / " (xem validate1_logic - lỗi đối chiếu
         chéo GV+Khóa), hoặc None (lỗi cả dòng, không gắn được vào ô nào, bỏ
         qua ở đây - vẫn hiện đủ trong bảng danh sách lỗi bên dưới)."""
+        self.tbl_preview.setUpdatesEnabled(False)
+        try:
+            self._apply_preview_colors_inner(issues)
+        finally:
+            self.tbl_preview.setUpdatesEnabled(True)
+
+    def _apply_preview_colors_inner(self, issues):
         header_to_col = {h: i for i, h in enumerate(self._headers)}
         for r in range(self.tbl_preview.rowCount()):
             for c in range(self.tbl_preview.columnCount()):

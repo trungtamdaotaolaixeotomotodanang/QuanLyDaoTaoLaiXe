@@ -33,6 +33,7 @@ import merge_tu_nhap_write as writer
 import validate1_logic
 from excel_export import ask_new_output_path
 from style import icon as _icon
+from fast_fill import fast_fill
 
 _NO_MAPPING = "-- Không dùng --"
 _MAU_DIEN = QColor("#e6f4ea")
@@ -367,7 +368,8 @@ class MergeTuNhapPanel(QWidget):
         self._fill_results = logic.compute_fill(
             self.picker_target.rows, self.picker_target.row_numbers, target_key, target_check, source_map,
         )
-        self._show_results(target_key)
+        with fast_fill(self.tbl_result):  # không treo app khi sổ dài
+            self._show_results(target_key)
 
     def _show_results(self, target_key):
         self.tbl_result.setSortingEnabled(False)
