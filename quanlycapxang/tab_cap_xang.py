@@ -123,11 +123,6 @@ _GHI_CHU_SO_PHIEU = (
 
 _MAU_CHU_VUOT = "#b3261e"  # "Còn lại" âm - đã cấp vượt định mức
 _MAU_CHU_SAP_HET = "#b26a00"  # "Còn lại" còn dưới 10% định mức
-# Mục đặc biệt ĐẦU danh sách ô Khóa học: chọn -> tự chuyển sang khóa giáo
-# viên đó ĐANG DẠY (xem _on_khoa_index_changed). Ô không bao giờ dừng ở mục
-# này nên currentData() ở mọi chỗ khác luôn là mã khóa thật.
-_KHOA_DANG_DAY_DATA = "__KHOA_DANG_DAY__"
-_KHOA_DANG_DAY_LABEL = "★ Khóa đang dạy"
 _MAU_KHOA_HET_HAN = QColor("#b3261e")  # chữ đỏ: khóa "Đã đào tạo" (combobox Khóa học) / xe không chính thức phân công (combobox Biển số xe)
 
 # Chiều rộng cố định cho MỌI nhãn (label) trong box "Chọn giáo viên/khóa học"
@@ -794,14 +789,6 @@ class CapXangTab(QWidget):
         self.cbo_khoa.blockSignals(True)
         self.cbo_khoa.clear()
         labels = []
-        if dang_day:
-            self.cbo_khoa.addItem(_KHOA_DANG_DAY_LABEL, _KHOA_DANG_DAY_DATA)
-            font = self.cbo_khoa.font()
-            font.setBold(True)
-            self.cbo_khoa.setItemData(0, font, Qt.FontRole)
-            self.cbo_khoa.setItemData(
-                0, "Chọn để tự chuyển sang khóa giáo viên này đang dạy hôm nay.", Qt.ToolTipRole
-            )
         for a in items:
             label = f"{a['ma_khoa']} ({a['lop']})"
             if a.get("tu_ngay") and a.get("den_ngay"):
@@ -826,8 +813,6 @@ class CapXangTab(QWidget):
         best, best_start = -1, None
         for i in range(self.cbo_khoa.count()):
             ma = self.cbo_khoa.itemData(i)
-            if ma == _KHOA_DANG_DAY_DATA:
-                continue
             a = next((x for x in self._all_assignments
                       if x["ma_khoa"] == ma and x["status"] == "Đang đào tạo"), None)
             if a is None:
@@ -838,11 +823,6 @@ class CapXangTab(QWidget):
         return best
 
     def _on_khoa_index_changed(self, _index):
-        if self.cbo_khoa.currentData() == _KHOA_DANG_DAY_DATA:
-            target = self._khoa_dang_day_index()
-            if target >= 0:
-                self.cbo_khoa.setCurrentIndex(target)  # -> gọi lại hàm này với khóa thật
-            return
         self._on_selector_changed("khoa")
 
     def _on_khoa_editing_finished(self):
