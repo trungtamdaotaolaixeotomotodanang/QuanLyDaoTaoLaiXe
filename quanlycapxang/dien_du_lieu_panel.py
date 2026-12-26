@@ -46,9 +46,15 @@ from excel_export import ReportWorkbook, ask_new_output_path
 from table_expand import add_expand_button
 from style import icon as _icon
 from fast_fill import fast_fill
+import tong_hop_petrolimex as th
 
 _MAU_CAN_DIEN = QColor("#fff1dc")  # cam nhạt - ô Giáo viên/Khóa còn trống, cần bấm chọn
 _MAU_TRANG = QColor("#ffffff")
+_MAU_TU_DIEN = QColor("#dbeafe")   # xanh - ô APP TỰ ĐIỀN (người dùng chưa nhập)
+_MAU_LOI = QColor("#f8d0d0")       # đỏ - ô người dùng nhập SAI (khóa không có, xe/GV không thuộc khóa)
+_MAU_CANH_BAO = QColor("#fff3b0")  # vàng - ô cần xem lại (mã khóa ghi tắt/sai, tên GV khác, ngoài thời gian khóa)
+# màu tương ứng khi xuất Excel
+_HEX = {"tu_dien": "DBEAFE", "loi": "F8D0D0", "canh_bao": "FFF3B0", "thieu": "FFF1DC"}
 
 
 def _preview_text(value):
@@ -102,6 +108,12 @@ class DienDuLieuPanel(QWidget):
         self._output_headers = []
         self._candidates_by_row = []
         self._gv_col = self._khoa_col = self._sp_col = None
+        self._note_col = None
+        self._ngay_idx = self._bsx_idx = None
+        self._out_rows = []      # giá trị từng dòng theo output_headers (để kiểm tra lại khi sửa ô)
+        self._auto = []          # [{"gv": giá trị app điền | None, "khoa": ...}] theo dòng gốc
+        self._checks = []        # kết quả check_row theo dòng gốc
+        self._matcher = None
         self._map_combos = {}
         self._build_ui()
         self._scan_folder()
@@ -192,8 +204,8 @@ class DienDuLieuPanel(QWidget):
         self.tbl_result.cellClicked.connect(self._on_result_cell_clicked)
         self.tbl_result.cellChanged.connect(self._on_result_cell_changed)
         self.tbl_result.setToolTip(
-            "3 cột cuối (Giáo viên quản lý/Khóa/Số phiếu) gõ tay được trực tiếp. Ô CAM = chưa "
-            "xác định được - bấm vào ô đó để xem các khả năng khớp và chọn."
+            "Cột Giáo viên/Khóa/Số phiếu gõ tay được trực tiếp. Ô XANH = app tự điền, ĐỎ = nhập sai, "
+            "VÀNG = cần xem lại, CAM = chưa xác định được (bấm vào để chọn). Xem cột \"Ghi chú (app)\"."
         )
         outer.addWidget(self.tbl_result, 1)
         add_expand_button(self.tbl_result, "Kết quả điền dữ liệu")
@@ -287,6 +299,7 @@ class DienDuLieuPanel(QWidget):
         self._source_headers, self._source_rows, self._source_row_numbers = [], [], []
         self._output_headers = []
         self._candidates_by_row = []
+        self._out_rows, self._auto, self._checks = [], [], []
         self.tbl_result.setRowCount(0)
         self.tbl_result.setColumnCount(0)
         self.btn_export.setEnabled(False)
@@ -320,6 +333,7 @@ class DienDuLieuPanel(QWidget):
     def _clear_result_table_only(self):
         self._output_headers = []
         self._candidates_by_row = []
+        self._out_rows, self._auto, self._checks = [], [], []
         self.tbl_result.setRowCount(0)
         self.tbl_result.setColumnCount(0)
         self.btn_export.setEnabled(False)
@@ -338,6 +352,13 @@ class DienDuLieuPanel(QWidget):
 
     # ---------------- điền dữ liệu ----------------
     def _on_fill(self):
+        """2 chế độ (tự nhận theo tiêu đề cột của sổ):
+        - Sổ ĐÃ có cột GV/Khóa tự nhập (vd sheet PETROLIMEX): giữ nguyên các
+          cột đó - ô đã nhập thì KIỂM TRA (đỏ = sai, vàng = cần xem lại), ô
+          trống mà đoán chắc được thì app TỰ ĐIỀN (xanh).
+        - Sổ gốc chưa ai nhập (BKeHDMST): bỏ 2 cột cuối rỗng, thêm 3 cột Giáo
+          viên/Khóa/Số phiếu rồi app tự điền (xanh).
+        Cả 2 thêm cột cuối "Ghi chú (app)" nói rõ app điền gì / sai ở đâu."""
         if not self._source_headers:
             QMessageBox.information(self, "Chưa có dữ liệu", "Chọn file/sheet có dữ liệu trước.")
             return
@@ -346,59 +367,86 @@ class DienDuLieuPanel(QWidget):
         if ngay_idx < 0 or bsx_idx < 0:
             QMessageBox.information(self, "Chưa chọn cột", "Chọn cột Ngày HĐ và Biển số trước.")
             return
+        self._ngay_idx, self._bsx_idx = ngay_idx, bsx_idx
+        self._matcher = th._Matcher(self.model.courses)
 
-        self._output_headers = logic.build_output_headers(self._source_headers)
-        n_kept = len(self._output_headers) - len(logic.NEW_COLUMNS)
-        self._gv_col, self._khoa_col, self._sp_col = n_kept, n_kept + 1, n_kept + 2
+        entered = logic.detect_entered_columns(self._source_headers)
+        width = len(self._source_headers)
+        if entered["gv"] is not None and entered["khoa"] is not None:
+            self._output_headers = list(self._source_headers) + [logic.NOTE_COL_NAME]
+            self._gv_col, self._khoa_col, self._sp_col = entered["gv"], entered["khoa"], entered["so_phieu"]
+            self._out_rows = [list(r) + [None] * (width - len(r)) + [""] for r in self._source_rows]
+            self._che_do_kiem_tra = True
+        else:
+            base = logic.build_output_headers(self._source_headers)
+            n_kept = len(base) - len(logic.NEW_COLUMNS)
+            self._output_headers = base + [logic.NOTE_COL_NAME]
+            self._gv_col, self._khoa_col, self._sp_col = n_kept, n_kept + 1, n_kept + 2
+            self._out_rows = [list(r[:n_kept]) + [None] * (n_kept - len(r[:n_kept])) + ["", "", "", ""]
+                              for r in self._source_rows]
+            self._che_do_kiem_tra = False
+        self._note_col = len(self._output_headers) - 1
 
-        self._candidates_by_row = []
-        fill_values = []
-        for row in self._source_rows:
-            candidates = logic.candidates_for_row(self.model, row[ngay_idx], row[bsx_idx])
-            self._candidates_by_row.append(candidates)
-            fill_values.append(logic.autofill_for_row(candidates))
+        self._candidates_by_row, self._auto, self._checks = [], [], []
+        for row in self._out_rows:
+            cands = logic.candidates_for_row(self.model, row[ngay_idx], row[bsx_idx])
+            self._candidates_by_row.append(cands)
+            chk = logic.check_row(self._matcher, row[ngay_idx], row[bsx_idx],
+                                  row[self._gv_col], row[self._khoa_col], cands)
+            self._auto.append({"gv": chk["gv"] if chk["gv_auto"] else None,
+                               "khoa": chk["khoa"] if chk["khoa_auto"] else None})
+            row[self._gv_col], row[self._khoa_col] = chk["gv"], chk["khoa"]
+            row[self._note_col] = " ".join(chk["notes"])
+            self._checks.append(chk)
 
         with fast_fill(self.tbl_result):  # không treo app khi sổ dài
-            self._build_result_table(n_kept, fill_values)
+            self._build_result_table()
+        self._update_summary()
+        self.btn_export.setEnabled(bool(self._out_rows))
 
-        so_dong = len(self._source_rows)
-        ca_hai = sum(1 for gv, khoa in fill_values if gv and khoa)
-        mot_cot = sum(1 for gv, khoa in fill_values if bool(gv) != bool(khoa))
-        thieu_ca_hai = sum(1 for gv, khoa in fill_values if not gv and not khoa)
-        self.lbl_summary.setText(
-            f"{so_dong} dòng  —  {ca_hai} dòng tự điền được cả Giáo viên lẫn Khóa, "
-            f"{mot_cot} dòng chỉ điền được 1 cột, {thieu_ca_hai} dòng chưa điền được cột nào "
-            "(ô cam - bấm vào để chọn)."
-        )
-        self.btn_export.setEnabled(so_dong > 0)
+    def _update_summary(self):
+        dem = {k: 0 for k in (logic.MUC_OK, logic.MUC_TU_DIEN, logic.MUC_CANH_BAO, logic.MUC_LOI, logic.MUC_THIEU)}
+        for chk in self._checks:
+            dem[chk["muc"]] += 1
+        so_tu_dien = sum(1 for a in self._auto if a["gv"] or a["khoa"])
+        parts = [f"{len(self._checks)} dòng"]
+        if self._che_do_kiem_tra:
+            parts.append(f"{dem[logic.MUC_OK]} dòng đúng")
+        parts.append(f"{so_tu_dien} dòng có ô app tự điền (xanh)")
+        if dem[logic.MUC_LOI]:
+            parts.append(f"{dem[logic.MUC_LOI]} dòng nhập SAI (ô đỏ)")
+        if dem[logic.MUC_CANH_BAO]:
+            parts.append(f"{dem[logic.MUC_CANH_BAO]} dòng cần xem lại (ô vàng)")
+        if dem[logic.MUC_THIEU]:
+            parts.append(f"{dem[logic.MUC_THIEU]} dòng còn ô chưa xác định được (cam - bấm vào để chọn)")
+        self.lbl_summary.setText("  —  ".join(parts[:1]) + "  —  " + ", ".join(parts[1:])
+                                 + ". Lý do từng dòng xem cột \"Ghi chú (app)\".")
 
-    def _build_result_table(self, n_kept, fill_values):
+    def _build_result_table(self):
         # Chặn tín hiệu cellChanged trong lúc dựng bảng hàng loạt - tránh gọi
-        # _on_result_cell_changed (dành cho người dùng gõ tay) hàng trăm lần
-        # vô ích lúc setItem().
+        # _on_result_cell_changed (dành cho người dùng gõ tay) hàng trăm lần.
         self.tbl_result.blockSignals(True)
         self.tbl_result.setSortingEnabled(False)
         self.result_filter.clear_all()  # dữ liệu mới -> bỏ lọc cột cũ
         self.tbl_result.setColumnCount(len(self._output_headers))
         self.tbl_result.setHorizontalHeaderLabels(self._output_headers)
-        self.tbl_result.setRowCount(len(self._source_rows))
-
-        for r, row in enumerate(self._source_rows):
-            for c in range(n_kept):
-                item = SortItem(_preview_text(row[c]))
-                item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled)
-                key = raw_sort_key(row[c])
+        self.tbl_result.setRowCount(len(self._out_rows))
+        editable = {self._gv_col, self._khoa_col, self._sp_col}
+        for r, row in enumerate(self._out_rows):
+            for c, val in enumerate(row):
+                item = SortItem(_preview_text(val))
+                flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
+                if c in editable:
+                    flags |= Qt.ItemFlag.ItemIsEditable
+                item.setFlags(flags)
+                key = raw_sort_key(val)
                 if key is not None:
                     item.setData(SORT_ROLE, key)
                 self.tbl_result.setItem(r, c, item)
-
-            gv, khoa = fill_values[r]
-            self._set_fillable_cell(r, self._gv_col, gv or "")
-            self._set_fillable_cell(r, self._khoa_col, khoa or "")
-            self._set_fillable_cell(r, self._sp_col, "", can_be_empty_without_color=True)
             # Vị trí GỐC của dòng (thứ tự trong file nguồn) - bảng sắp xếp/lọc
             # được nên phải tra gợi ý/xuất file theo số này, không theo vị trí.
             self.tbl_result.item(r, self._gv_col).setData(Qt.ItemDataRole.UserRole, r)
+            self._paint_row(r, r)
 
         self.tbl_result.setSortingEnabled(True)
         self.tbl_result.blockSignals(False)
@@ -406,29 +454,79 @@ class DienDuLieuPanel(QWidget):
         self.col_toggle.apply()
         self.tbl_result.resizeRowsToContents()
 
+    def _cell_muc(self, src, cell):
+        """Màu (MUC_*) của ô 'gv'/'khoa' ở dòng gốc `src`."""
+        chk, auto = self._checks[src], self._auto[src]
+        val = chk[cell]
+        if not val:
+            return logic.MUC_THIEU
+        if cell in chk["bad"]:
+            return logic.MUC_LOI if chk["muc"] == logic.MUC_LOI else logic.MUC_CANH_BAO
+        if auto[cell] and auto[cell] == val:
+            return logic.MUC_TU_DIEN
+        return logic.MUC_OK
+
+    def _paint_row(self, table_row, src):
+        mau = {logic.MUC_THIEU: _MAU_CAN_DIEN, logic.MUC_LOI: _MAU_LOI, logic.MUC_CANH_BAO: _MAU_CANH_BAO,
+               logic.MUC_TU_DIEN: _MAU_TU_DIEN, logic.MUC_OK: _MAU_TRANG}
+        note = self._out_rows[src][self._note_col]
+        for cell, col in (("gv", self._gv_col), ("khoa", self._khoa_col)):
+            item = self.tbl_result.item(table_row, col)
+            if item is None:
+                continue
+            muc = self._cell_muc(src, cell)
+            item.setBackground(mau[muc])
+            item.setToolTip(("App tự điền. " if muc == logic.MUC_TU_DIEN else "") + (note or ""))
+        note_item = self.tbl_result.item(table_row, self._note_col)
+        if note_item is not None:
+            note_item.setText(note or "")
+            muc = self._checks[src]["muc"]
+            note_item.setForeground(QColor("#b3261e") if muc == logic.MUC_LOI
+                                    else QColor("#8a6100") if muc == logic.MUC_CANH_BAO
+                                    else QColor("#1d4ed8") if muc == logic.MUC_TU_DIEN else QColor("#5b6372"))
+
     def _src_index(self, row):
         """Vị trí gốc (trong file nguồn) của dòng đang nằm ở `row` trên bảng."""
         item = self.tbl_result.item(row, self._gv_col)
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
-    def _set_fillable_cell(self, row, col, text, can_be_empty_without_color=False):
-        item = SortItem(text)
-        item.setFlags(Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable)
-        if not text and not can_be_empty_without_color:
-            item.setBackground(_MAU_CAN_DIEN)
-        else:
-            item.setBackground(_MAU_TRANG)
-        self.tbl_result.setItem(row, col, item)
-
     def _on_result_cell_changed(self, row, col):
-        """Người dùng gõ tay trực tiếp vào ô Giáo viên/Khóa - hết trống thì bỏ
-        màu cam, trống lại thì tô cam lại (nhắc còn thiếu)."""
+        """Người dùng gõ tay/chọn GV hoặc Khóa -> KIỂM TRA LẠI dòng đó ngay
+        (tô màu + ghi chú mới); ô kia còn trống mà đoán được thì app điền."""
         if col not in (self._gv_col, self._khoa_col):
             return
-        item = self.tbl_result.item(row, col)
-        if item is None:
+        src = self._src_index(row)
+        if src is None or src >= len(self._out_rows):
             return
-        item.setBackground(_MAU_TRANG if item.text().strip() else _MAU_CAN_DIEN)
+        gv_item = self.tbl_result.item(row, self._gv_col)
+        khoa_item = self.tbl_result.item(row, self._khoa_col)
+        out = self._out_rows[src]
+        gv_text, khoa_text = gv_item.text().strip(), khoa_item.text().strip()
+        # Ô người dùng vừa sửa không còn là "app điền".
+        cell = "gv" if col == self._gv_col else "khoa"
+        if self._auto[src][cell] != (gv_text if cell == "gv" else khoa_text):
+            self._auto[src][cell] = None
+        # Kiểm tra theo giá trị NGƯỜI DÙNG nhập (ô app điền coi như đã nhập).
+        chk = logic.check_row(self._matcher, out[self._ngay_idx], out[self._bsx_idx],
+                              gv_text, khoa_text, self._candidates_by_row[src])
+        if chk["gv_auto"]:
+            self._auto[src]["gv"] = chk["gv"]
+        if chk["khoa_auto"]:
+            self._auto[src]["khoa"] = chk["khoa"]
+        out[self._gv_col], out[self._khoa_col] = chk["gv"], chk["khoa"]
+        out[self._note_col] = " ".join(chk["notes"])
+        self._checks[src] = chk
+        self.tbl_result.blockSignals(True)
+        try:
+            if gv_item.text() != chk["gv"]:
+                gv_item.setText(chk["gv"])
+            if khoa_item.text() != chk["khoa"]:
+                khoa_item.setText(chk["khoa"])
+            # dòng có thể đã nhảy chỗ nếu đang sắp theo cột vừa đổi
+            self._paint_row(gv_item.row(), src)
+        finally:
+            self.tbl_result.blockSignals(False)
+        self._update_summary()
 
     # ---------------- bấm ô trống để chọn ----------------
     def _on_result_cell_clicked(self, row, col):
@@ -444,8 +542,8 @@ class DienDuLieuPanel(QWidget):
         if not candidates:
             QMessageBox.information(
                 self, "Không tìm thấy",
-                "Không khớp giáo viên/khóa nào với biển số + ngày hóa đơn của dòng này trong "
-                "docs/cap_xang_data.json - kiểm tra lại biển số/ngày, hoặc điền tay."
+                "Không khớp giáo viên/khóa nào với biển số + ngày hóa đơn của dòng này - kiểm tra "
+                "lại biển số/ngày, hoặc điền tay."
             )
             return
         dialog = _CandidateDialog(candidates, parent=self)
@@ -455,8 +553,10 @@ class DienDuLieuPanel(QWidget):
             # thì đổi ô đầu xong dòng có thể nhảy chỗ khác, `row` hết đúng.
             gv_item = self.tbl_result.item(row, self._gv_col)
             khoa_item = self.tbl_result.item(row, self._khoa_col)
+            self.tbl_result.blockSignals(True)
             gv_item.setText(c["giao_vien"])
-            khoa_item.setText(c["khoa_lop"])
+            self.tbl_result.blockSignals(False)
+            khoa_item.setText(c["khoa_lop"])  # -> _on_result_cell_changed kiểm tra lại cả dòng
 
     # ---------------- xuất Excel ----------------
     def _on_export(self):
@@ -467,26 +567,33 @@ class DienDuLieuPanel(QWidget):
         path = ask_new_output_path(self, "Xuất Excel", [self.cbo_file.currentData()], default_name)
         if not path:
             return
-        rows_out, highlight = [], []
+        rows_out, fills = [], {}
         # Xuất ĐỦ mọi dòng (kể cả dòng đang bị lọc ẩn) theo đúng THỨ TỰ GỐC của
-        # file nguồn - sắp xếp/lọc trên bảng chỉ để xem cho tiện.
+        # file nguồn - sắp xếp/lọc trên bảng chỉ để xem cho tiện. Giữ giá trị
+        # gốc (ngày/số) của file nguồn, chỉ lấy chữ trên bảng cho các ô sửa được.
         order = sorted(range(self.tbl_result.rowCount()), key=lambda r: self._src_index(r) or 0)
-        for r in order:
-            row_vals = [self.tbl_result.item(r, c).text() for c in range(self.tbl_result.columnCount())]
+        editable = {self._gv_col, self._khoa_col, self._sp_col}
+        for i, r in enumerate(order):
+            src = self._src_index(r)
+            row_vals = list(self._out_rows[src])
+            for c in editable:
+                if c is not None:
+                    row_vals[c] = self.tbl_result.item(r, c).text()
             rows_out.append(row_vals)
-            gv_missing = not row_vals[self._gv_col].strip()
-            khoa_missing = not row_vals[self._khoa_col].strip()
-            highlight.append(gv_missing or khoa_missing)
+            for cell, col in (("gv", self._gv_col), ("khoa", self._khoa_col)):
+                hexmau = _HEX.get(self._cell_muc(src, cell))
+                if hexmau:
+                    fills[(i, col)] = hexmau
+        note = ("Ô xanh = app tự điền, đỏ = nhập sai, vàng = cần xem lại, cam = chưa xác định được. "
+                "Lý do ở cột \"Ghi chú (app)\".")
         try:
             report = ReportWorkbook()
-            report.add_sheet("Du lieu da dien", self._output_headers, rows_out, highlight=highlight)
+            report.add_sheet("Du lieu da dien", self._output_headers, rows_out, sort_note=note, cell_fills=fills)
             report.save(path)
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        so_thieu = sum(highlight)
         QMessageBox.information(
             self, "Hoàn tất",
-            f"Đã xuất {len(rows_out)} dòng ra:\n{path}\n\n"
-            f"{so_thieu} dòng tô đỏ còn thiếu Giáo viên quản lý và/hoặc Khóa - cần bổ sung thêm."
+            f"Đã xuất {len(rows_out)} dòng ra:\n{path}\n\n{self.lbl_summary.text()}"
         )

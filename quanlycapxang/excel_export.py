@@ -59,7 +59,7 @@ class ReportWorkbook:
         self._used_names.add(name)
         return name
 
-    def add_sheet(self, title, header, rows, highlight=None, sort_note=None):
+    def add_sheet(self, title, header, rows, highlight=None, sort_note=None, cell_fills=None):
         """Thêm 1 sheet: dòng tiêu đề + các dòng dữ liệu (list/tuple cùng độ
         dài với header). Ô kiểu date được ghi là ngày thật (lọc/sort theo
         ngày được trong Excel), số được ghi là số (cộng được), chuỗi rỗng ""
@@ -67,7 +67,8 @@ class ReportWorkbook:
         `highlight`: list bool cùng độ dài rows - True = tô đỏ cả dòng (cần
         xem lại). `sort_note`: 1 dòng chữ chèn NGAY TRÊN dòng tiêu đề, ngoài
         vùng Table - cho người dùng biết file đang sắp xếp theo cột nào mà
-        không cần hỏi lại app."""
+        không cần hỏi lại app. `cell_fills`: {(chỉ số dòng trong rows, chỉ
+        số cột): "RRGGBB"} - tô nền RIÊNG từng ô (vd ô app tự điền)."""
         ws = self.wb.create_sheet(self._safe_sheet_name(title))
         header_row = 1
         if sort_note:
@@ -77,14 +78,17 @@ class ReportWorkbook:
                 ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(header))
             header_row = 2
         ws.append(list(header))
-        for r, can_xem in zip(rows, highlight if highlight is not None else repeat(False)):
+        for i, (r, can_xem) in enumerate(zip(rows, highlight if highlight is not None else repeat(False))):
             ws.append([None if v == "" else v for v in r])
-            for cell in ws[ws.max_row]:
+            for c, cell in enumerate(ws[ws.max_row]):
                 if isinstance(cell.value, date):
                     cell.number_format = DATE_FORMAT
                 if can_xem:
                     cell.fill = _FILL_CAN_XEM
                     cell.font = _FONT_CAN_XEM
+                mau = cell_fills.get((i, c)) if cell_fills else None
+                if mau:
+                    cell.fill = PatternFill("solid", fgColor="FF" + mau)
         ws.freeze_panes = ws.cell(row=header_row + 1, column=1).coordinate
         self._table_count += 1
         # "BangN" (KHÔNG phải "TblN"): "Tbl1" trông giống 1 Ô THẬT ("cột TBL,

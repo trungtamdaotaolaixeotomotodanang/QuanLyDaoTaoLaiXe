@@ -122,3 +122,141 @@ def autofill_for_row(candidates):
     giao_vien = next(iter(gvs)) if len(gvs) == 1 else None
     khoa_lop = next(iter(khoas)) if len(khoas) == 1 else None
     return giao_vien, khoa_lop
+
+
+# ---------------------------------------------------------------------------
+# Sổ ĐÃ có người nhập tay GV/Khóa/Số phiếu (vd sheet PETROLIMEX: "GV Quản lý*
+# (Tự nhập)", "Khóa* (Tự nhập)", "Số phiếu* (Tự nhập)"): KHÔNG thêm cột mới /
+# bỏ cột như sổ gốc BKeHDMST - giữ nguyên, ô nào đã nhập thì KIỂM TRA, ô nào
+# trống mà đoán chắc được thì app TỰ ĐIỀN (đánh dấu rõ là app điền).
+# ---------------------------------------------------------------------------
+NOTE_COL_NAME = "Ghi chú (app)"
+
+MUC_OK, MUC_TU_DIEN, MUC_CANH_BAO, MUC_LOI, MUC_THIEU = "ok", "tu_dien", "canh_bao", "loi", "thieu"
+
+
+def detect_entered_columns(headers):
+    """-> {"gv", "khoa", "so_phieu"}: chỉ mục cột người dùng TỰ NHẬP đã có sẵn
+    trong sổ (None nếu không có). Có đủ gv + khoa -> chế độ "kiểm tra + điền
+    bổ sung" (xem check_row), không thì chế độ sổ gốc (thêm 3 cột mới)."""
+    out = {"gv": None, "khoa": None, "so_phieu": None}
+    for i, h in enumerate(headers):
+        low = (h or "").strip().lower()
+        if out["gv"] is None and ("giáo viên" in low or low.startswith("gv")):
+            out["gv"] = i
+        elif out["khoa"] is None and low.startswith("khóa"):
+            out["khoa"] = i
+        elif out["so_phieu"] is None and "số phiếu" in low:
+            out["so_phieu"] = i
+    return out
+
+
+def _text(v):
+    return "" if v is None else str(v).strip()
+
+
+def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
+    """Kiểm tra/điền 1 dòng. `matcher` = tong_hop_petrolimex._Matcher (cùng
+    cách đối chiếu với tab TỔNG HỢP PETROLIMEX: hiểu mã khóa ghi tắt/sai, tên
+    không dấu, lớp anh em cùng đợt). -> dict:
+      gv, khoa: giá trị cuối (giữ nguyên nếu người dùng đã nhập)
+      gv_auto, khoa_auto: True nếu app vừa tự điền ô đó
+      bad: tập ô bị lỗi/cảnh báo ("gv"/"khoa")
+      muc: MUC_* nặng nhất của dòng; notes: list câu giải thích."""
+    import tong_hop_petrolimex as th
+
+    gv_in, khoa_in = _text(gv_value), _text(khoa_value)
+    res = {"gv": gv_in, "khoa": khoa_in, "gv_auto": False, "khoa_auto": False,
+           "bad": set(), "muc": MUC_OK, "notes": []}
+    rank = {MUC_OK: 0, MUC_TU_DIEN: 1, MUC_THIEU: 2, MUC_CANH_BAO: 3, MUC_LOI: 4}
+
+    def flag(muc, note, cell=None):
+        if rank[muc] > rank[res["muc"]]:
+            res["muc"] = muc
+        res["notes"].append(note)
+        if cell:
+            res["bad"].add(cell)
+
+    def goi_y():
+        if not candidates:
+            return ""
+        ds = "; ".join(dict.fromkeys(f"{c['giao_vien']} - {c['khoa_lop']}" for c in candidates))
+        return f" Theo biển số + ngày HĐ: {ds}."
+
+    xe = attach_files.normalize_plate(_text(xe_value))
+    ngay = parse_cell_date(ngay_value)
+    gvn = th._name_key(gv_in)
+
+    # ---- Khóa trống: điền theo biển số + ngày (lọc theo GV nếu đã nhập GV)
+    if not khoa_in and _text(xe_value).upper() == "CAN/PHUY":
+        flag(MUC_THIEU, "Biển số ghi 'Can/Phuy' (đổ can) - không tự xác định được khóa, điền tay nếu cần.")
+        return res
+    if not khoa_in:
+        cands = candidates
+        if gv_in:
+            cands = [c for c in candidates if th._name_key(c["giao_vien"]) == gvn]
+            if candidates and not cands:
+                flag(MUC_CANH_BAO, f"GV '{gv_in}' không dạy xe {_text(xe_value)} vào ngày này.{goi_y()}", "gv")
+        khoas = {c["khoa_lop"] for c in cands}
+        if len(khoas) == 1:
+            res["khoa"], res["khoa_auto"] = next(iter(khoas)), True
+        if not gv_in:
+            gvs = {c["giao_vien"] for c in cands}
+            if len(gvs) == 1:
+                res["gv"], res["gv_auto"] = next(iter(gvs)), True
+        tu_dien = [n for n, a in (("GV", res["gv_auto"]), ("Khóa", res["khoa_auto"])) if a]
+        if tu_dien:
+            flag(MUC_TU_DIEN, f"App tự điền {', '.join(tu_dien)} theo biển số + ngày HĐ.")
+        if not res["khoa"] or not res["gv"]:
+            thieu = [n for n, v in (("GV", res["gv"]), ("Khóa", res["khoa"])) if not v]
+            flag(MUC_THIEU, f"Chưa xác định được {', '.join(thieu)}"
+                 + (" (nhiều khả năng - bấm ô cam để chọn)." if len(candidates) > 1
+                    else " (không khớp xe/ngày nào trong phân công)."))
+        return res
+
+    # ---- Khóa đã nhập: kiểm tra
+    course, kieu = matcher.course_of_lop(khoa_in, xe, gvn)
+    if course is None:
+        flag(MUC_LOI, f"{kieu}.{goi_y()}", "khoa")
+        if not gv_in and len({c['giao_vien'] for c in candidates}) == 1:
+            res["gv"], res["gv_auto"] = candidates[0]["giao_vien"], True
+            flag(MUC_TU_DIEN, "App tự điền GV theo biển số + ngày HĐ.")
+        return res
+    lop = course.get("lop", "")
+    if kieu == th.GHEP_DOAN:
+        flag(MUC_CANH_BAO, f"Khóa ghi '{khoa_in}' - đúng ra là {lop}? (sửa lại cho đúng mã lớp)", "khoa")
+
+    key, kieu2 = matcher.row_key(course, xe, gvn) if gv_in else (None, None)
+    if not gv_in:
+        # GV trống: lấy GV phân công cho xe này trong khóa (nếu chỉ 1 người)
+        gvs = {g.get("giao_vien", "") for g in course.get("groups", [])
+               if attach_files.normalize_plate(g.get("xe", "")) == xe}
+        if len(gvs) == 1:
+            res["gv"], res["gv_auto"] = next(iter(gvs)), True
+            flag(MUC_TU_DIEN, f"App tự điền GV theo phân công xe {_text(xe_value)} khóa {lop}.")
+        else:
+            flag(MUC_THIEU, "Chưa xác định được GV" + (" (xe có nhiều GV trong khóa)." if gvs
+                                                        else f" - xe {_text(xe_value)} không thuộc khóa {lop}."))
+    elif key is None:
+        key2, course2 = matcher.sibling_row_key(course, xe, gvn)
+        if key2 is not None:
+            flag(MUC_CANH_BAO, f"Xe/GV thuộc khóa '{course2.get('lop', '')}', sổ ghi '{khoa_in}' "
+                 f"- sửa lại thành {course2.get('lop', '')}.", "khoa")
+            course = course2
+        else:
+            flag(MUC_LOI, f"{kieu2}.{goi_y()}", "gv")
+    elif kieu2 == th.GHEP_DOAN:
+        gv_pc = key[2]
+        if th._name_key(gv_pc) != gvn:
+            flag(MUC_CANH_BAO, f"Tên GV '{gv_in}' khác phân công: xe này của '{gv_pc}'.", "gv")
+        else:
+            flag(MUC_CANH_BAO, f"Xe {_text(xe_value)} không phải xe phân công của '{gv_in}' "
+                 f"(xe phân công: {key[1]}) - xe thay thế?", "gv")
+
+    # Ngày HĐ phải trong thời gian khóa
+    tu = _parse_course_date(course.get("tu_ngay", ""))
+    den = _parse_course_date(course.get("den_ngay", ""))
+    if ngay and tu and den and not (tu <= ngay <= den):
+        flag(MUC_CANH_BAO, f"Ngày HĐ {ngay:%d/%m/%Y} ngoài thời gian khóa {course.get('lop', '')} "
+             f"({course.get('tu_ngay')} - {course.get('den_ngay')}).", "khoa")
+    return res
