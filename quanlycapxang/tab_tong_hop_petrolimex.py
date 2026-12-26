@@ -192,9 +192,13 @@ class TongHopPetrolimexTab(QWidget):
         self.tbl.col_filter.changed.connect(self._update_totals)
         self.tbl.setMinimumHeight(220)
         mv.addWidget(self.tbl, 1)
-        add_expand_button(self.tbl, "Tổng hợp PETROLIMEX")
+        btn_mo_to = add_expand_button(self.tbl, "Tổng hợp PETROLIMEX")
+        # Mở to + Xóa lọc cột + Xuất Excel chung 1 hàng.
         btns = QHBoxLayout()
         btns.addStretch()
+        if btn_mo_to is not None:
+            mv.removeWidget(btn_mo_to)
+            btns.addWidget(btn_mo_to)
         self.btn_xoa_loc = QPushButton("Xóa lọc cột")
         self.btn_xoa_loc.clicked.connect(self.tbl.col_filter.clear_all)
         btns.addWidget(self.btn_xoa_loc)
