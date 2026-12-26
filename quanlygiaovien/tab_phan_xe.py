@@ -23,6 +23,8 @@ from PySide6.QtWidgets import (
 )
 
 import convert_excel_to_json
+import exam_extras
+from exam_extras import StudentExamDetail, exam_extra_values
 import data_model
 import publish_data
 import roster_xml
@@ -298,6 +300,13 @@ class _PhanXeDetailDialog(QDialog):
         )
 
 
+_TREE_COLUMNS = [
+    "Họ và tên / Xe - GV - SĐT", "Ngày sinh", "Ghi chú", "Kết quả thi", "Ngày tốt nghiệp",
+    "Các lần trượt/vắng TN", "Kết quả sát hạch", "Các lần thi rớt sát hạch", "Địa chỉ", "Stt",
+]
+_COL_STT = len(_TREE_COLUMNS) - 1
+
+
 class PhanXeTab(QWidget):
     """Tab PHÂN XE: chọn khóa, xem danh sách xe/giáo viên và học viên theo từng xe."""
 
@@ -332,22 +341,37 @@ class PhanXeTab(QWidget):
         layout.addLayout(top)
 
         self.tree = QTreeWidget()
-        self.tree.setColumnCount(7)
-        self.tree.setHeaderLabels(
-            [
-                "Họ và tên / Xe - GV - SĐT",
-                "Ngày sinh",
-                "Địa chỉ",
-                "Ghi chú",
-                "Kết quả thi",
-                "Ngày tốt nghiệp",
-                "Stt",
-            ]
-        )
-        self.tree.setColumnHidden(6, True)
+        self.tree.setColumnCount(len(_TREE_COLUMNS))
+        self.tree.setHeaderLabels(_TREE_COLUMNS)
+        self.tree.setColumnHidden(_COL_STT, True)
         self.tree.setAlternatingRowColors(True)
         self.tree.setSortingEnabled(True)
-        layout.addWidget(self.tree)
+        self.tree.itemSelectionChanged.connect(self._on_tree_selected)
+
+        # Chọn 1 học viên -> các lần thi tốt nghiệp + sát hạch ở khung dưới.
+        self.exam_detail = StudentExamDetail()
+        split = QSplitter(Qt.Vertical)
+        split.addWidget(self.tree)
+        split.addWidget(self.exam_detail)
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        split.setSizes([600, 320])
+        layout.addWidget(split, 1)
+
+        self._provider = exam_extras.provider(self.model)
+        self._provider.loaded.connect(self._on_extras_loaded)
+
+    def _on_extras_loaded(self):
+        self._render_course(self.cbo_course.currentData())
+
+    def _on_tree_selected(self):
+        items = self.tree.selectedItems()
+        data = items[0].data(0, Qt.ItemDataRole.UserRole) if items else None
+        if not data:
+            self.exam_detail.clear()
+            return
+        hv, g = data
+        self.exam_detail.set_student(hv, self._provider.extras, f"GV {g['giao_vien']}, xe {g['xe']}")
 
     def _load_courses(self):
         self.cbo_course.clear()
@@ -394,9 +418,10 @@ class PhanXeTab(QWidget):
             f"Tổng học viên: {course['so_hoc_vien']} | Số xe: {len(course['groups'])}"
         )
 
+        extras = self._provider.extras
         for g in course.get("groups", []):
             header_text = f"{g['giao_vien']}  |  Xe {g['xe']}  |  SĐT {g.get('sdt','')}  ({len(g['hoc_vien'])} HV)"
-            top_item = QTreeWidgetItem([header_text, "", "", "", "", "", ""])
+            top_item = QTreeWidgetItem([header_text] + [""] * (len(_TREE_COLUMNS) - 1))
             top_item.setFirstColumnSpanned(False)
             font = top_item.font(0)
             font.setBold(True)
@@ -404,24 +429,33 @@ class PhanXeTab(QWidget):
             self.tree.addTopLevelItem(top_item)
 
             for hv in g.get("hoc_vien", []):
+                extra = (
+                    exam_extra_values(hv, extras) if extras is not None
+                    else ["(đang tải...)", "(đang tải...)", ""]
+                )
                 child = QTreeWidgetItem(
                     [
                         f"  {hv['stt']}. {hv['ho_ten']}",
                         hv.get("ngay_sinh", ""),
-                        hv.get("dia_chi", ""),
                         hv.get("ghi_chu", ""),
                         hv.get("ket_qua_thi", ""),
                         hv.get("ngay_tot_nghiep", ""),
+                        *extra,
+                        hv.get("dia_chi", ""),
                         str(hv.get("stt", "")),
                     ]
                 )
+                child.setData(0, Qt.ItemDataRole.UserRole, (hv, g))
                 top_item.addChild(child)
 
             top_item.setExpanded(True)
 
         self.tree.setSortingEnabled(True)
-        for col in range(6):
+        for col in range(_COL_STT):
             self.tree.resizeColumnToContents(col)
+            # Cột ghi chú/địa chỉ dài - không để chiếm hết màn hình.
+            self.tree.setColumnWidth(col, min(self.tree.columnWidth(col), 320))
+        self.exam_detail.clear()
 
     def _open_detail_dialog(self):
         dlg = _PhanXeDetailDialog(self, self)

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 import attach_files
+import exam_extras
 import ket_qua_sat_hach as kqsh
 import publish_data
 from excel_filter import TableFilter
@@ -100,8 +101,13 @@ class KetQuaSatHachTab(QWidget):
         self.records = []
         self.warnings = []
         self._rows = []  # các lượt thi đang hiển thị (sau lọc)
+        self._ky_tn_keys = None  # học viên của kỳ tốt nghiệp đang chọn (None = mọi kỳ)
+        # Kết quả thi tốt nghiệp (có kỳ) - nạp nền, dùng chung với TRA CỨU.
+        self._provider = exam_extras.provider(model)
+        self._provider.loaded.connect(self._fill_ky_tn)
         self._build_ui()
         self.refresh()
+        self._fill_ky_tn()
 
     # ---------------- giao diện ----------------
     def _build_ui(self):
@@ -122,6 +128,13 @@ class KetQuaSatHachTab(QWidget):
             return cbo
 
         self.cbo_ky = combo("Kỳ sát hạch:", row1, 2)
+        self.cbo_ky_tn = combo("Kỳ tốt nghiệp:", row1, 2)
+        self.cbo_ky_tn.setToolTip(
+            "Chỉ hiện kết quả sát hạch của học viên thi tốt nghiệp ở kỳ này (kỳ = \"Ngày TN\" "
+            "trong file kết quả thi tốt nghiệp) - xem học viên kỳ đó đạt/rớt sát hạch ra sao."
+        )
+        self.cbo_ky_tn.currentIndexChanged.disconnect(self._apply_filter)
+        self.cbo_ky_tn.currentIndexChanged.connect(self._on_ky_tn_changed)
         self.cbo_hang = combo("Hạng:", row1)
         self.cbo_ket_qua = combo("Kết quả:", row1)
         self.cbo_noi_dung = combo("Nội dung:", row1)
@@ -263,6 +276,30 @@ class KetQuaSatHachTab(QWidget):
         )
         refill(self.cbo_gv, [CHUA_GHEP] + gv_names)
 
+    def _fill_ky_tn(self):
+        extras = self._provider.extras
+        current = self.cbo_ky_tn.currentData()
+        self.cbo_ky_tn.blockSignals(True)
+        self.cbo_ky_tn.clear()
+        if extras is None:
+            self.cbo_ky_tn.addItem("(đang tải...)", None)
+        else:
+            self.cbo_ky_tn.addItem(TAT_CA, None)
+            for label, ky in exam_extras.ky_choices(extras):
+                self.cbo_ky_tn.addItem(label, ky)
+            idx = self.cbo_ky_tn.findData(current) if current is not None else -1
+            self.cbo_ky_tn.setCurrentIndex(idx if idx >= 0 else 0)
+        self.cbo_ky_tn.blockSignals(False)
+        self._on_ky_tn_changed()
+
+    def _on_ky_tn_changed(self, *_):
+        ky = self.cbo_ky_tn.currentData()
+        extras = self._provider.extras
+        self._ky_tn_keys = (
+            exam_extras.keys_of_ky(extras, ky) if ky is not None and extras is not None else None
+        )
+        self._apply_filter()
+
     @staticmethod
     def _ky_label(r):
         return f"{r['ngay_sh']} (mã kỳ {r['ma_ky']})" if r["ma_ky"] else r["ngay_sh"]
@@ -278,6 +315,8 @@ class KetQuaSatHachTab(QWidget):
         rows = []
         for r in self.records:
             if ky not in ("", TAT_CA) and self._ky_label(r) != ky:
+                continue
+            if self._ky_tn_keys is not None and tuple(r["key"]) not in self._ky_tn_keys:
                 continue
             if hang not in ("", TAT_CA) and r["hang"] != hang:
                 continue

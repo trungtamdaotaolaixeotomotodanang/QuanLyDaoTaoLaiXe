@@ -4,7 +4,8 @@ from datetime import datetime
 from openpyxl import Workbook
 from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QSortFilterProxyModel, Qt
+from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QCompleter,
     QComboBox,
@@ -23,53 +24,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import ket_qua_sat_hach
-import ket_qua_tot_nghiep
+import attach_files
+import exam_extras
 import publish_data
+import report_export_dialog
+from exam_extras import KyTotNghiepPanel, StudentExamDetail, exam_extra_values, load_exam_extras
+from data_model import DataModel, _parse_date
+from report_export_dialog import MODE_TEACHER, MODE_TIME, ReportExportDialog
 
 HOC_VIEN_COLUMNS = [
     "Stt", "Họ và tên", "Ngày sinh", "Kết quả thi", "Ngày tốt nghiệp",
-    "Trượt TN", "Vắng TN", "Ghi chú các lần trượt/vắng TN",
+    "Ghi chú các lần trượt/vắng TN",
     "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
 ]
-
-
-def load_exam_extras(model):
-    """Kết quả sát hạch (mọi lần thi, theo học viên) + các lần trượt/vắng thi
-    tốt nghiệp, ghép theo (họ tên, ngày sinh) - dùng chung cho bảng học viên
-    tab TRA CỨU và "Xuất báo cáo...". Đọc file kết quả thi tốt nghiệp lần
-    đầu mất hơn chục giây (file to) - bảng học viên gọi ở thread riêng
-    (_ExtrasWorker), lần sau có bộ nhớ đệm (ket_qua_tot_nghiep)."""
-    sources = publish_data.load_data_sources()
-    kqsh_records, _ = ket_qua_sat_hach.load_all(
-        sources.get("ket_qua_sat_hach_files", []), model.courses
-    )
-    truot_vang, _ = ket_qua_tot_nghiep.load_truot_vang(sources.get("ket_qua_thi_files", []))
-    return ket_qua_sat_hach.group_by_student(kqsh_records), truot_vang
-
-
-def exam_extra_values(hv, extras):
-    """-> [số lần trượt TN, số lần vắng TN, ghi chú trượt/vắng TN, kết quả
-    sát hạch, ghi chú các lần rớt sát hạch] của 1 học viên (rỗng nếu không có)."""
-    kqsh_by_student, truot_vang = extras
-    key = ket_qua_sat_hach.student_key(hv.get("ho_ten", ""), hv.get("ngay_sinh", ""))
-    so_truot, so_vang, ghi_chu_tn = ket_qua_tot_nghiep.summarize(truot_vang.get(key, []))
-    ket_qua_sh, ghi_chu_rot = ket_qua_sat_hach.summarize_attempts(kqsh_by_student.get(key, []))
-    return [so_truot or "", so_vang or "", ghi_chu_tn, ket_qua_sh, ghi_chu_rot]
-
-
-class _ExtrasWorker(QThread):
-    finished_result = Signal(object)  # (kqsh_by_student, truot_vang) hoặc None nếu lỗi
-
-    def __init__(self, model, parent=None):
-        super().__init__(parent)
-        self.model = model
-
-    def run(self):
-        try:
-            self.finished_result.emit(load_exam_extras(self.model))
-        except Exception:  # thiếu/hỏng file - bảng vẫn hiện, chỉ không có cột kết quả
-            self.finished_result.emit(None)
 
 
 RESULT_COLUMNS = ["Giáo viên", "Mã khóa", "Lớp", "Xe", "SĐT", "Số HV", "Thời gian học", "Tình trạng"]
@@ -131,9 +98,35 @@ def _add_filter_table(ws, table_name, table_id):
 _REPORT_COLUMNS = [
     "Mã khóa", "Lớp", "Xe", "SĐT", "Từ ngày", "Đến ngày", "Tình trạng",
     "Họ và tên", "Ngày sinh", "Ghi chú", "Kết quả thi", "Ngày tốt nghiệp",
-    "Số lần trượt TN", "Số lần vắng TN", "Ghi chú các lần trượt/vắng TN",
+    "Ghi chú các lần trượt/vắng TN",
     "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
 ]
+
+
+_BAO_LUU_COLUMNS = [
+    "Họ và tên", "Ngày sinh", "Ghi chú", "Mã khóa", "Lớp", "Từ ngày", "Đến ngày",
+    "Giáo viên", "Xe", "Học lại ở khóa", "Kết quả thi", "Ngày tốt nghiệp",
+    "Ghi chú các lần trượt/vắng TN", "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
+]
+
+
+def _fold(text):
+    """Bỏ dấu + viết hoa + gộp khoảng trắng (gõ "nguyen van a" tìm ra "Nguyễn Văn A")."""
+    return " ".join(DataModel._fold(text or "").split())
+
+
+_FOLD_ROLE = Qt.ItemDataRole.UserRole + 1  # tên học viên đã bỏ dấu - để lọc gợi ý
+
+
+def _hv_matches(hv, needle):
+    """needle: chuỗi đã _fold - khớp nếu nằm trong họ tên hoặc ngày sinh."""
+    return needle in _fold(hv.get("ho_ten", "")) or needle in (hv.get("ngay_sinh") or "")
+
+
+def _la_bao_luu(hv):
+    """Ghi chú học viên có chữ "Bảo lưu" (không phân biệt hoa/thường, có dấu
+    hay không - vd "Bảo lưu (Chưa đạt LT)")."""
+    return "BAO LUU" in " ".join(DataModel._fold(hv.get("ghi_chu") or "").split())
 
 
 class TraCuuTab(QWidget):
@@ -144,36 +137,68 @@ class TraCuuTab(QWidget):
         self.model = model
         self._current_rows = []
         self._current_group = None
-        self._extras = None  # xem load_exam_extras - nạp nền, None = đang nạp
-        self._extras_worker = None
-        self._extras_pending = False
+        self._student_needle = None  # đang tìm theo học viên: hàm hv -> bool
+        self._current_row = None
+        self._last_group = None
+        self._selected_hv_index = None
+        self._provider = exam_extras.provider(model)
+        self._provider.loaded.connect(self._on_extras_loaded)
         self._build_ui()
         self._load_filters()
-        self._reload_extras()
+        self._fill_ky_combo()  # kết quả thi có thể đã nạp xong từ trước
+
+    @property
+    def _extras(self):
+        """Kết quả thi (xem exam_extras) - None = đang nạp ở nền."""
+        return self._provider.extras
 
     def _reload_extras(self):
-        """Đọc lại kết quả sát hạch + trượt/vắng tốt nghiệp ở thread riêng,
-        xong thì vẽ lại bảng học viên đang hiện."""
-        if self._extras_worker is not None and self._extras_worker.isRunning():
-            self._extras_pending = True
-            return
-        self._extras_worker = _ExtrasWorker(self.model, self)
-        self._extras_worker.finished_result.connect(self._on_extras_loaded)
-        self._extras_worker.start()
+        self._provider.reload()
 
-    def _on_extras_loaded(self, extras):
-        self._extras = extras or ({}, {})
-        if self._extras_pending:
-            self._extras_pending = False
-            self._reload_extras()
+    def _on_extras_loaded(self):
         if self._current_group is not None:
             self._render_hoc_vien(self._current_group)
+        self._fill_ky_combo()
+        if self.cbo_ky.currentData() is not None:
+            self._show_ky(switch_tab=False)
+
+    # ---------------- chọn kỳ thi tốt nghiệp ----------------
+    def _fill_ky_combo(self):
+        """Ô "Kỳ tốt nghiệp": kỳ = Ngày TN (sheet TỔNGHỢP) / Ghi chú (sheet
+        TRƯỢT, VẮNG) - mới nhất lên đầu; giữ kỳ đang chọn nếu còn."""
+        current = self.cbo_ky.currentData()
+        self.cbo_ky.blockSignals(True)
+        self.cbo_ky.clear()
+        if self._extras is None:
+            self.cbo_ky.addItem("(đang tải kết quả thi...)", None)
+        else:
+            self.cbo_ky.addItem("(Chọn kỳ...)", None)
+            for label, ky in exam_extras.ky_choices(self._extras):
+                self.cbo_ky.addItem(label, ky)
+            idx = self.cbo_ky.findData(current) if current is not None else -1
+            self.cbo_ky.setCurrentIndex(idx if idx >= 0 else 0)
+        self.cbo_ky.blockSignals(False)
+
+    def _show_ky(self, *_, switch_tab=True):
+        ky = self.cbo_ky.currentData()
+        self.ky_panel.show_ky(ky, self.cbo_ky_loai.currentText(), self._extras)
+        if ky is not None and switch_tab:
+            self.detail_tabs.setCurrentWidget(self.ky_panel)
+            # Bảng khóa/xe phía trên không dùng khi xem theo kỳ - thu nhỏ để
+            # bảng kỳ đủ chỗ (kéo thanh chia để mở lại).
+            total = sum(self.splitter.sizes())
+            if total < 200:  # tab chưa hiện lần nào - sizes() còn 0
+                total = 800
+            top = max(80, int(total * 0.15))
+            self.splitter.setSizes([top, total - top])
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
 
         box = QGroupBox("Tra cứu")
-        form_layout = QHBoxLayout(box)
+        box_layout = QVBoxLayout(box)
+        form_layout = QHBoxLayout()
+        box_layout.addLayout(form_layout)
 
         form_layout.addWidget(QLabel("Tên giáo viên:"))
         self.cbo_teacher = QComboBox()
@@ -195,15 +220,59 @@ class TraCuuTab(QWidget):
         btn_course.clicked.connect(self._search_by_course)
         form_layout.addWidget(btn_course)
 
-        form_layout.addSpacing(20)
+        row2 = QHBoxLayout()
+        box_layout.addLayout(row2)
+        row2.addWidget(QLabel("Học viên:"))
+        # Combobox học viên: chọn trong danh sách (sắp theo TÊN) hoặc gõ để
+        # lọc - gõ không dấu vẫn ra (xem _setup_student_completer); gõ xong
+        # Enter mà không chọn ai thì tìm mọi học viên có tên/ngày sinh chứa
+        # chuỗi đó.
+        self.cbo_student = QComboBox()
+        self.cbo_student.setEditable(True)
+        self.cbo_student.setInsertPolicy(QComboBox.NoInsert)
+        self.cbo_student.setMaxVisibleItems(20)
+        self.cbo_student.lineEdit().setPlaceholderText(
+            "Nhập hoặc chọn học viên (gõ không dấu / ngày sinh được), Enter để tìm..."
+        )
+        self.cbo_student.lineEdit().setClearButtonEnabled(True)
+        self.cbo_student.activated.connect(self._on_student_combo_activated)
+        self.cbo_student.lineEdit().returnPressed.connect(self._search_by_student)
+        row2.addWidget(self.cbo_student, 1)
+        btn_student = QPushButton("Tìm học viên")
+        btn_student.clicked.connect(self._search_by_student)
+        row2.addWidget(btn_student)
+        row2.addSpacing(20)
+        form_layout = row2
         self.btn_export = QPushButton("Xuất báo cáo...")
         self.btn_export.setToolTip(
             "Xuất toàn bộ dữ liệu (không phụ thuộc kết quả tra cứu hiện tại) - "
-            "mỗi giáo viên 1 sheet, gồm đầy đủ học viên, kết quả thi, ngày tốt nghiệp, "
-            "số lần/ngày trượt, vắng thi tốt nghiệp, kết quả sát hạch và ghi chú các lần thi rớt."
+            "Chọn phạm vi: tất cả / theo khoảng thời gian / theo giáo viên - mỗi giáo viên 1 sheet "
+            "(học viên, kết quả thi, ngày tốt nghiệp, ngày các lần trượt/vắng thi tốt nghiệp, kết quả "
+            "sát hạch, ghi chú các lần thi rớt), sheet cuối là danh sách học viên bảo lưu."
         )
         self.btn_export.clicked.connect(self._on_export)
         form_layout.addWidget(self.btn_export)
+
+        row3 = QHBoxLayout()
+        box_layout.addLayout(row3)
+        row3.addWidget(QLabel("Kỳ tốt nghiệp:"))
+        self.cbo_ky = QComboBox()
+        self.cbo_ky.setMinimumContentsLength(28)
+        self.cbo_ky.setMaxVisibleItems(20)
+        self.cbo_ky.setToolTip(
+            "Kỳ thi tốt nghiệp = cột \"Ngày TN\" (sheet TỔNGHỢP - học viên đạt) và cột "
+            "\"Ghi chú\" (sheet TRƯỢT/VẮNG) trong file kết quả thi tốt nghiệp. Chọn 1 kỳ để "
+            "xem mọi học viên đạt/trượt/vắng của kỳ đó (tab \"Kết quả theo kỳ tốt nghiệp\" bên dưới)."
+        )
+        self.cbo_ky.addItem("(đang tải kết quả thi...)", None)
+        self.cbo_ky.currentIndexChanged.connect(self._show_ky)
+        row3.addWidget(self.cbo_ky, 1)
+        row3.addWidget(QLabel("Kết quả:"))
+        self.cbo_ky_loai = QComboBox()
+        self.cbo_ky_loai.addItems(exam_extras.KET_QUA_CHOICES)
+        self.cbo_ky_loai.currentIndexChanged.connect(self._show_ky)
+        row3.addWidget(self.cbo_ky_loai)
+        row3.addStretch(1)
 
         outer.addWidget(box)
 
@@ -222,6 +291,7 @@ class TraCuuTab(QWidget):
         outer.addWidget(hang_box)
 
         splitter = QSplitter(Qt.Vertical)
+        self.splitter = splitter
 
         self.table = QTableWidget()
         self.table.setColumnCount(len(RESULT_COLUMNS))
@@ -247,7 +317,16 @@ class TraCuuTab(QWidget):
         self.tbl_hoc_vien.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tbl_hoc_vien.horizontalHeader().setStretchLastSection(True)
         self.tbl_hoc_vien.setSortingEnabled(True)
+        self.tbl_hoc_vien.setSelectionBehavior(QTableWidget.SelectRows)
+        self.tbl_hoc_vien.setSelectionMode(QTableWidget.SingleSelection)
+        self.tbl_hoc_vien.itemSelectionChanged.connect(self._on_student_selected)
         self.detail_tabs.addTab(self.tbl_hoc_vien, "Danh sách học viên")
+
+        self.exam_detail = StudentExamDetail()
+        self.detail_tabs.addTab(self.exam_detail, "Các lần thi của học viên")
+
+        self.ky_panel = KyTotNghiepPanel(self.model)
+        self.detail_tabs.addTab(self.ky_panel, "Kết quả theo kỳ tốt nghiệp")
 
         detail_layout.addWidget(self.detail_tabs)
         splitter.addWidget(detail_widget)
@@ -281,6 +360,75 @@ class TraCuuTab(QWidget):
         course_completer.setFilterMode(Qt.MatchContains)
         self.cbo_course.setCompleter(course_completer)
 
+        self._load_students()
+
+    def _load_students(self):
+        """Mỗi học viên 1 dòng "Họ tên - ngày sinh" (học viên bảo lưu có ở
+        nhiều khóa vẫn chỉ 1 dòng), sắp theo TÊN (từ cuối) rồi họ, ngày sinh."""
+        students = {}
+        for c in self.model.courses:
+            for g in c.get("groups", []):
+                for hv in g.get("hoc_vien", []):
+                    key = exam_extras.student_key(hv)
+                    if key[0] and key not in students:
+                        students[key] = hv
+        items = sorted(
+            students.items(),
+            key=lambda kv: (attach_files.given_name_sort_key(kv[1].get("ho_ten", "")), kv[1].get("ngay_sinh", "")),
+        )
+        self._student_by_label = {}
+        model = QStandardItemModel(self)
+        model.appendRow(QStandardItem(""))
+        for key, hv in items:
+            label = hv.get("ho_ten", "") + (f" - {hv['ngay_sinh']}" if hv.get("ngay_sinh") else "")
+            self._student_by_label[label] = key
+            it = QStandardItem(label)
+            it.setData(key, Qt.ItemDataRole.UserRole)
+            it.setData(_fold(label), _FOLD_ROLE)
+            model.appendRow(it)
+        text = self.cbo_student.currentText()
+        self.cbo_student.blockSignals(True)
+        self.cbo_student.setModel(model)
+        self.cbo_student.setEditText(text)
+        self.cbo_student.blockSignals(False)
+        self._setup_student_completer(model)
+
+    def _setup_student_completer(self, model):
+        """Gợi ý khi gõ: lọc theo chuỗi ĐÃ BỎ DẤU (gõ "nguyen van" ra
+        "Nguyễn Văn ...", gõ ngày sinh cũng ra) - QCompleter mặc định không
+        bỏ dấu nên tự lọc bằng proxy rồi hiện toàn bộ kết quả lọc."""
+        proxy = QSortFilterProxyModel(self)
+        proxy.setSourceModel(model)
+        proxy.setFilterRole(_FOLD_ROLE)
+        proxy.setFilterCaseSensitivity(Qt.CaseInsensitive)
+        completer = QCompleter(proxy, self)
+        completer.setCompletionMode(QCompleter.UnfilteredPopupCompletion)
+        completer.setMaxVisibleItems(15)
+        completer.activated.connect(self._on_student_chosen)
+        self.cbo_student.setCompleter(completer)
+        self._student_proxy = proxy
+        if not getattr(self, "_student_edit_connected", False):
+            self.cbo_student.lineEdit().textEdited.connect(self._on_student_text_edited)
+            self._student_edit_connected = True
+
+    def _on_student_text_edited(self, text):
+        needle = _fold(text)
+        self._student_proxy.setFilterFixedString(needle)
+        if needle and self._student_proxy.rowCount():
+            self.cbo_student.completer().complete()
+
+    def _on_student_combo_activated(self, index):
+        self._on_student_chosen(self.cbo_student.itemText(index))
+
+    def _on_student_chosen(self, label):
+        key = self._student_by_label.get(label)
+        if key is None:
+            return
+        self.cbo_student.blockSignals(True)
+        self.cbo_student.setEditText(label)
+        self.cbo_student.blockSignals(False)
+        self._search_student_key(key, label)
+
     def refresh(self):
         """Nạp lại danh sách giáo viên/khóa từ model (sau khi model.reload())
         - gọi sau khi tab CẬP NHẬT WEB đăng dữ liệu mới. Chạy lại tìm kiếm
@@ -299,6 +447,7 @@ class TraCuuTab(QWidget):
             self._show_rows([], "Chọn hoặc nhập tên giáo viên để tra cứu.")
 
     def _search_by_teacher(self, name=None):
+        self._student_needle = None
         if name is None:
             name = self.cbo_teacher.currentText()
         name = name.strip()
@@ -312,8 +461,45 @@ class TraCuuTab(QWidget):
         ma_khoa = self.cbo_course.currentData()
         if not ma_khoa:
             return
+        self._student_needle = None
         rows = self.model.search_by_course(ma_khoa)
         self._show_rows(rows, f"Kết quả tra cứu theo khóa '{ma_khoa}': {len(rows)} giáo viên/xe")
+
+    def _search_by_student(self):
+        """Enter ở ô Học viên: đúng 1 học viên trong danh sách -> học viên đó;
+        không thì tìm MỌI học viên có họ tên (bỏ dấu) / ngày sinh chứa chuỗi
+        đã gõ."""
+        text = self.cbo_student.currentText().strip()
+        key = self._student_by_label.get(text)
+        if key is not None:
+            self._search_student_key(key, text)
+            return
+        needle = _fold(text)
+        if not needle:
+            return
+        self._run_student_search(lambda hv: _hv_matches(hv, needle), text)
+
+    def _search_student_key(self, key, label):
+        self._run_student_search(lambda hv: exam_extras.student_key(hv) == key, label)
+
+    def _run_student_search(self, match, label):
+        """Bảng kết quả liệt kê các khóa/xe có học viên khớp `match`; chọn 1
+        dòng thì tự chọn học viên đó và hiện các lần thi tốt nghiệp/sát hạch."""
+        self._student_needle = match
+        rows, so_hv = [], 0
+        for c in self.model.all_courses():
+            for r in self.model.search_by_course(c["ma_khoa"]):
+                n = sum(1 for hv in r["group"].get("hoc_vien", []) if match(hv))
+                if n:
+                    rows.append(r)
+                    so_hv += n
+        self._show_rows(
+            rows,
+            f"Kết quả tìm học viên '{label}': {so_hv} học viên trong {len(rows)} khóa/xe"
+            + ("" if rows else " - thử gõ ít chữ hơn hoặc kiểm tra ngày sinh."),
+        )
+        if not rows:
+            self.exam_detail.clear("Không tìm thấy học viên nào khớp.")
 
     def _show_rows(self, rows, summary_text):
         self._current_rows = rows
@@ -374,6 +560,7 @@ class TraCuuTab(QWidget):
             self._render_detail(r)
 
     def _render_detail(self, r):
+        self._current_row = r
         self._render_hoc_vien(r["group"])
 
     def _render_hoc_vien(self, group):
@@ -383,7 +570,7 @@ class TraCuuTab(QWidget):
         self.tbl_hoc_vien.setRowCount(len(hoc_vien))
         for row, hv in enumerate(hoc_vien):
             if self._extras is None:
-                extra = ["", "", "(đang tải...)", "(đang tải...)", ""]
+                extra = ["(đang tải...)", "(đang tải...)", ""]
             else:
                 extra = exam_extra_values(hv, self._extras)
             values = [
@@ -392,47 +579,130 @@ class TraCuuTab(QWidget):
                 *[str(v) for v in extra], hv.get("dia_chi", ""),
             ]
             for col, val in enumerate(values):
-                self.tbl_hoc_vien.setItem(row, col, QTableWidgetItem(val))
+                item = QTableWidgetItem(val)
+                if col == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, row)  # chỉ số trong group["hoc_vien"]
+                self.tbl_hoc_vien.setItem(row, col, item)
         self.tbl_hoc_vien.setSortingEnabled(True)
         self.tbl_hoc_vien.resizeColumnsToContents()
 
+        # Giữ học viên đang xem (nạp lại kết quả thi xong) / chọn học viên
+        # khớp khi đang tìm theo học viên.
+        keep = self._selected_hv_index
+        target = None
+        if self._student_needle:
+            target = next((i for i, hv in enumerate(hoc_vien) if self._student_needle(hv)), None)
+        elif keep is not None and keep < len(hoc_vien) and group is self._last_group:
+            target = keep
+        self._last_group = group
+        self.tbl_hoc_vien.clearSelection()
+        if target is not None:
+            for r in range(self.tbl_hoc_vien.rowCount()):
+                it = self.tbl_hoc_vien.item(r, 0)
+                if it is not None and it.data(Qt.ItemDataRole.UserRole) == target:
+                    self.tbl_hoc_vien.selectRow(r)
+                    self.tbl_hoc_vien.scrollToItem(it)
+                    break
+            if self._student_needle:
+                self.detail_tabs.setCurrentWidget(self.exam_detail)
+        else:
+            self._selected_hv_index = None
+            self.exam_detail.clear()
+
+    def _on_student_selected(self):
+        group = self._current_group
+        rows = self.tbl_hoc_vien.selectionModel().selectedRows() if group else []
+        if not rows:
+            return
+        it = self.tbl_hoc_vien.item(rows[0].row(), 0)
+        idx = it.data(Qt.ItemDataRole.UserRole) if it else None
+        hoc_vien = group.get("hoc_vien", [])
+        if idx is None or idx >= len(hoc_vien):
+            return
+        self._selected_hv_index = idx
+        r = self._current_row
+        khoa = f"khóa {r['ma_khoa']} ({r['lop']}), GV {r['giao_vien']}, xe {r['xe']}" if r else ""
+        self.exam_detail.set_student(hoc_vien[idx], self._extras, khoa)
+
     # ---------------- xuất báo cáo ----------------
     def _on_export(self):
-        default_name = f"BaoCao_GiaoVien_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
+        dlg = ReportExportDialog(self.model.all_teachers(), self)
+        if dlg.exec() != ReportExportDialog.Accepted:
+            return
+        opts = dlg.options()
+        if opts["mode"] == MODE_TIME:
+            pham_vi = f"_{opts['tu'].strftime('%Y%m%d')}-{opts['den'].strftime('%Y%m%d')}"
+        elif opts["mode"] == MODE_TEACHER and len(opts["teachers"]) == 1:
+            pham_vi = "_" + re.sub(r"[^\w]+", "_", opts["teachers"][0], flags=re.UNICODE).strip("_")
+        elif opts["mode"] == MODE_TEACHER:
+            pham_vi = f"_{len(opts['teachers'])}GV"
+        else:
+            pham_vi = ""
+        default_name = f"BaoCao_GiaoVien{pham_vi}_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx"
         path, _ = QFileDialog.getSaveFileName(self, "Xuất báo cáo", default_name, "Excel Files (*.xlsx)")
         if not path:
             return
 
         try:
-            sheet_count = self._write_report(path)
+            sheet_count, so_bao_luu = self._write_report(path, opts)
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
         if sheet_count == 0:
-            QMessageBox.warning(self, "Không có dữ liệu", "Chưa có khóa/học viên nào để xuất.")
+            QMessageBox.warning(self, "Không có dữ liệu", "Không có khóa/học viên nào trong phạm vi đã chọn.")
             return
         QMessageBox.information(
-            self, "Hoàn tất", f"Đã xuất báo cáo ({sheet_count} giáo viên):\n{path}"
+            self, "Hoàn tất",
+            f"Đã xuất báo cáo ({sheet_count} giáo viên, {so_bao_luu} học viên bảo lưu):\n{path}",
         )
 
-    def _write_report(self, path):
-        """Xuất TOÀN BỘ dữ liệu (không phụ thuộc kết quả tra cứu hiện tại đang
-        hiển thị) - mỗi giáo viên 1 sheet, mỗi dòng là 1 học viên kèm đầy đủ
-        thông tin khóa/xe + kết quả thi/ngày tốt nghiệp của học viên đó, để
-        xuất ra là dùng được ngay, không cần tra cứu từng người. Mỗi sheet là
-        1 Excel Table (có nút lọc/sort sẵn trên từng cột khi mở trong Excel)."""
+    def _course_in_scope(self, course, opts):
+        if opts.get("mode") != MODE_TIME:
+            return True
+        return report_export_dialog.course_in_range(
+            _parse_date(course.get("tu_ngay", "")), _parse_date(course.get("den_ngay", "")),
+            opts["tu"], opts["den"], opts["theo"],
+        )
+
+    def _khoa_hoc_lai(self, hv, course):
+        """Các khóa SAU `course` (bắt đầu muộn hơn) có cùng học viên (họ tên +
+        ngày sinh) - học viên bảo lưu đã quay lại học ở khóa nào."""
+        start = _parse_date(course.get("tu_ngay", "")) or datetime.min
+        later = [
+            c for c in self.model._student_courses().get(self.model._student_key(hv), [])
+            if c is not course and c.get("ma_khoa") != course.get("ma_khoa")
+            and (_parse_date(c.get("tu_ngay", "")) or datetime.min) > start
+        ]
+        later.sort(key=lambda c: _parse_date(c.get("tu_ngay", "")) or datetime.min)
+        return "; ".join(f"{c.get('ma_khoa', '')} ({c.get('lop', '')})" for c in later)
+
+    def _write_report(self, path, opts=None):
+        """Xuất báo cáo theo phạm vi `opts` (xem ReportExportDialog.options -
+        None = tất cả; không phụ thuộc kết quả tra cứu đang hiển thị) - mỗi
+        giáo viên 1 sheet, mỗi dòng là 1 học viên kèm đầy đủ thông tin khóa/xe
+        + kết quả thi/ngày tốt nghiệp; sheet CUỐI là danh sách học viên bảo
+        lưu (ghi chú có chữ "Bảo lưu") trong cùng phạm vi. Mỗi sheet là 1
+        Excel Table (có nút lọc/sort sẵn khi mở trong Excel).
+        -> (số sheet giáo viên, số học viên bảo lưu)."""
+        opts = opts or {"mode": "all"}
         wb = Workbook()
         wb.remove(wb.active)
         used_names = set()
 
         # Kết quả sát hạch (mọi lần thi) + các lần trượt/vắng thi tốt nghiệp
         # (ghi cả khi học viên đã đạt sau đó) - xem load_exam_extras.
-        extras = load_exam_extras(self.model)
+        extras = self._extras or load_exam_extras(self.model)
 
-        for idx, teacher in enumerate(self.model.all_teachers(), start=1):
-            rows = self.model.search_by_teacher(teacher)
+        teachers = opts["teachers"] if opts["mode"] == MODE_TEACHER else self.model.all_teachers()
+        bao_luu = []  # [(row, hv)] - không trùng (1 học viên thuộc đúng 1 nhóm)
+        bao_luu_seen = set()
+        table_idx = 0
+        for teacher in teachers:
+            rows = [r for r in self.model.search_by_teacher(teacher) if self._course_in_scope(r["course"], opts)]
             if not rows:
                 continue
+            table_idx += 1
+            idx = table_idx
             rows = sorted(rows, key=lambda r: (r["ma_khoa"], r["xe"]))
             ws = wb.create_sheet(_safe_sheet_name(teacher, used_names))
             ws.append(_REPORT_COLUMNS)
@@ -447,6 +717,9 @@ class TraCuuTab(QWidget):
                     ws.append(course_cols + [""] * (len(_REPORT_COLUMNS) - len(course_cols)))
                     continue
                 for hv in hoc_vien:
+                    if _la_bao_luu(hv) and id(hv) not in bao_luu_seen:
+                        bao_luu_seen.add(id(hv))
+                        bao_luu.append((r, hv))
                     # Học viên bảo lưu: mã khóa/lớp ghi theo khóa CŨ.
                     old = self.model.find_old_course(hv, r["course"])
                     if old:
@@ -464,5 +737,28 @@ class TraCuuTab(QWidget):
             # - nếu giống, Excel báo file lỗi và phải "Repair" khi mở.
             _add_filter_table(ws, f"BangGV_{idx}", idx)
 
+        sheet_count = len(used_names)
+        if sheet_count == 0:
+            return 0, 0
+
+        # Sheet CUỐI: học viên bảo lưu trong phạm vi đã chọn.
+        ws = wb.create_sheet(_safe_sheet_name("HV bảo lưu", used_names))
+        ws.append(_BAO_LUU_COLUMNS)
+        bao_luu.sort(key=lambda x: (x[0]["ma_khoa"], x[0]["giao_vien"], x[1].get("stt") or 0))
+        for r, hv in bao_luu:
+            xe = f"{r['xe']} ({r['ca']})" if r.get("ca") else r["xe"]
+            ws.append([
+                hv.get("ho_ten", ""), hv.get("ngay_sinh", ""), hv.get("ghi_chu", ""),
+                r["ma_khoa"], r["lop"], r["tu_ngay"], r["den_ngay"], r["giao_vien"], xe,
+                self._khoa_hoc_lai(hv, r["course"]),
+                hv.get("ket_qua_thi", ""), hv.get("ngay_tot_nghiep", ""),
+                *exam_extra_values(hv, extras),
+                hv.get("dia_chi", ""),
+            ])
+        if not bao_luu:
+            ws.append(["(Không có học viên bảo lưu trong phạm vi đã chọn)"])
+        else:
+            _add_filter_table(ws, "BangBaoLuu", table_idx + 1)
+
         wb.save(path)
-        return len(used_names)
+        return sheet_count, len(bao_luu)
