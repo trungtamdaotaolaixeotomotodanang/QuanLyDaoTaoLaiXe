@@ -263,17 +263,17 @@ class DinhMucXangTab(QWidget):
         name = name.strip()
         status = self.cbo_status.currentText()
         statuses = None if status == STATUS_OPTIONS[-1] else (status,)
-        status_text = "mọi trạng thái" if statuses is None else status.lower()
+        # Không còn dòng tóm tắt "Tất cả giáo viên, khóa ...: N khóa" (người
+        # dùng thấy thừa) - nhãn chỉ hiện khi có điều cần báo (bên dưới).
         if not name or name == ALL_TEACHERS_LABEL:
             rows = self.model.fuel_rows_for_teacher(None, statuses)
-            summary = f"Tất cả giáo viên, khóa {status_text}: {len(rows)} khóa"
         else:
             rows = self.model.fuel_rows_for_teacher(name, statuses)
-            summary = f"Giáo viên '{name}', khóa {status_text}: {len(rows)} khóa"
+        notes = []
 
         if not rows and not self.model.all_teachers():
-            summary += (
-                " - chưa có dữ liệu khóa/giáo viên nào, bấm \"🔄 Lấy dữ liệu "
+            notes.append(
+                "Chưa có dữ liệu khóa/giáo viên nào, bấm \"🔄 Lấy dữ liệu "
                 "mới nhất\" ở góc trên nếu chưa đồng bộ."
             )
 
@@ -284,8 +284,8 @@ class DinhMucXangTab(QWidget):
         self._update_vuot_banner(self.model.dedup_by_khoa_xe(vuot))
         if self.chk_vuot.isChecked():
             rows = vuot
-            summary += f" - đang chỉ hiện {len(rows)} khóa vượt định mức"
-        self._show_rows(rows, summary, keep=keep)
+            notes.append(f"Đang chỉ hiện {len(rows)} khóa vượt định mức.")
+        self._show_rows(rows, " ".join(notes), keep=keep)
 
     def _update_vuot_banner(self, vuot):
         if not vuot:
@@ -348,6 +348,7 @@ class DinhMucXangTab(QWidget):
         self.table.blockSignals(False)
         self._dang_do_du_lieu = False
         self.lbl_summary.setText(summary_text)
+        self.lbl_summary.setVisible(bool(summary_text))
         self.filter.apply()  # -> _on_filter_changed: tính lại tổng các dòng đang hiện
 
         target = self._row_of(keep) if keep else None
