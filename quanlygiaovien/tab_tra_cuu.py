@@ -231,10 +231,10 @@ class TraCuuTab(QWidget):
         self.cbo_course.setEditable(True)
         self.cbo_course.setInsertPolicy(QComboBox.NoInsert)
         self.cbo_course.lineEdit().setPlaceholderText("Nhập hoặc chọn mã khóa...")
+        # Chọn khóa (từ danh sách / gợi ý, hoặc gõ rồi Enter) là tìm luôn.
+        self.cbo_course.activated.connect(lambda _i: self._search_by_course())
+        self.cbo_course.lineEdit().returnPressed.connect(self._on_course_entered)
         form_layout.addWidget(self.cbo_course, 1)
-        btn_course = QPushButton("Tìm theo khóa")
-        btn_course.clicked.connect(self._search_by_course)
-        form_layout.addWidget(btn_course)
 
         row2 = QHBoxLayout()
         box_layout.addLayout(row2)
@@ -391,6 +391,7 @@ class TraCuuTab(QWidget):
         course_completer = QCompleter(course_labels, self)
         course_completer.setCaseSensitivity(Qt.CaseInsensitive)
         course_completer.setFilterMode(Qt.MatchContains)
+        course_completer.activated.connect(self._on_course_entered)
         self.cbo_course.setCompleter(course_completer)
 
         self._load_students()
@@ -507,6 +508,20 @@ class TraCuuTab(QWidget):
         self._set_active("teacher", name)
         rows = self.model.search_by_teacher(name)
         self._show_rows(rows, f"Kết quả tra cứu theo giáo viên '{name}': {len(rows)} khóa")
+
+    def _on_course_entered(self, text=None):
+        """Gõ/chọn gợi ý ở ô Mã khóa: khớp đúng 1 mục trong danh sách thì tìm."""
+        text = (text if isinstance(text, str) else self.cbo_course.currentText()).strip()
+        idx = self.cbo_course.findText(text)
+        if idx < 0:
+            needle = text.upper()
+            hits = [i for i in range(1, self.cbo_course.count()) if needle and needle in self.cbo_course.itemText(i).upper()]
+            idx = hits[0] if len(hits) == 1 else -1
+        if idx > 0:
+            self.cbo_course.blockSignals(True)
+            self.cbo_course.setCurrentIndex(idx)
+            self.cbo_course.blockSignals(False)
+            self._search_by_course()
 
     def _search_by_course(self):
         ma_khoa = self.cbo_course.currentData()
