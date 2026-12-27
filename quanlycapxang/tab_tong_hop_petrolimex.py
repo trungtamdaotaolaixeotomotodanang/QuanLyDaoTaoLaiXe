@@ -277,7 +277,8 @@ class TongHopPetrolimexTab(QWidget):
     def _file_text(self):
         if not self._file:
             folder = th.petro_dir()
-            return ("Không tìm thấy file Excel có sheet PETROLIMEX trong "
+            import so_cap_xang
+            return (f"Không tìm thấy file sổ \"{so_cap_xang.SO_FILE_NAME}\" trong "
                     f"{folder or 'DuLieuGTCC/' + th.PETRO_SUBDIR} - copy file sổ vào đó rồi bấm Đọc lại.")
         hd = self._hoa_don
         ds = [h["ngay"] for h in hd if not h.get("ngay_sai")]
@@ -285,7 +286,7 @@ class TongHopPetrolimexTab(QWidget):
         sai = [str(h["dong"]) for h in hd if h.get("ngay_sai")]
         if sai:
             ngay += f" - <span style='color:#b3261e'>ô Ngày HĐ ghi sai ở dòng {', '.join(sai)} (vẫn tính số lít)</span>"
-        nguon = "chọn tay" if self._file_chon_tay else "tự lấy file mới nhất"
+        nguon = "chọn tay" if self._file_chon_tay else "sổ chính"
         return (f"<b>{self._file.name}</b> ({nguon}) - {len(hd)} hóa đơn{ngay}, "
                 f"{_so(sum(h['so_luong'] for h in hd))} lít, {_tien(sum(h['tong_tien'] for h in hd))} đ.")
 

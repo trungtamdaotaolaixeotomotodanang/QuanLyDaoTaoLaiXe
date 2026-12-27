@@ -228,6 +228,8 @@ __marimo__/
 # Nơi thả file Excel cấp xăng thủ công mới nhất (nhân viên gửi trong lúc
 # đang dev app) để sau này tool import đọc - cũng chứa tên/biển số thật.
 /quanlycapxang/import/
+# Bản sao lưu sổ cấp xăng app tạo trước mỗi lần ghi (chứa tên/biển số thật).
+/quanlycapxang/sao_luu_so_cap_xang/
 # Backup cục bộ trước lần xóa phiếu gần nhất (xem cap_xang_store.py
 # restore_backup) - chỉ để hoàn tác tại chỗ, không cần/không nên đồng bộ.
 /shared_data/*.backup

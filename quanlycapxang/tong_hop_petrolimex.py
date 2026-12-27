@@ -93,25 +93,13 @@ def _has_petro_sheet(path):
 
 
 def find_petrolimex_file():
-    """File .xlsx MỚI NHẤT (theo giờ sửa) trong DuLieuGTCC\\Cấp Xăng có sheet
-    PETROLIMEX - None nếu không có."""
-    folder = petro_dir()
-    if not folder or not folder.is_dir():
-        return None
-    files = sorted(
-        (p for p in folder.glob("*.xlsx") if not p.name.startswith("~$")),
-        key=lambda p: p.stat().st_mtime, reverse=True,
-    )
-    # Mở workbook để xem có sheet PETROLIMEX không thì chậm - nhớ kết quả
-    # theo danh sách (tên, giờ sửa) file trong thư mục.
-    key = tuple((p.name, p.stat().st_mtime) for p in files)
-    if key not in _find_cache:
-        _find_cache.clear()
-        _find_cache[key] = next((p for p in files if _has_petro_sheet(p)), None)
-    return _find_cache[key]
-
-
-_find_cache = {}
+    """File sổ cấp xăng CHÍNH (so_cap_xang.main_file) - app chỉ đọc/ghi đúng
+    file này, KHÔNG lấy file mới sửa nhất trong thư mục (trước đây vậy nên
+    từng đọc nhầm bản copy "..._Lai - Phương.xlsx" chỉ có 1 phần hóa đơn).
+    None nếu chưa có file."""
+    import so_cap_xang
+    path = so_cap_xang.main_file()
+    return path if path and path.is_file() else None
 
 
 _cache = {}
@@ -179,6 +167,7 @@ def load_petrolimex(path):
             "gv": re.sub(r"\s+", " ", _nfc(cell(r, c_gv))).strip(),
             "khoa": re.sub(r"\s+", " ", _nfc(cell(r, c_khoa))).strip(),
             "so_phieu": _nfc(cell(r, c_so_phieu)).strip(),
+            "ma_tc": _nfc(cell(r, c_ma_tc)).strip(),
         })
     _cache.clear()
     _cache[key] = out

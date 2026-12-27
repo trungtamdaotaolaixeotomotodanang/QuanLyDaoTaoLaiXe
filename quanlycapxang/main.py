@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -14,9 +15,10 @@ from PySide6.QtWidgets import (
 import data_repo
 import git_sync
 from cap_xang_model import CapXangModel
-from dien_du_lieu_panel import DienDuLieuPanel
 from export_phieu_panel import ExportPhieuPanel
 from runtime_paths import app_dir
+import so_cap_xang
+from so_cap_xang_panel import SoCapXangPanel
 from style import apply_style
 from tab_cap_xang import CapXangTab
 from tab_dinh_muc_xang import DinhMucXangTab
@@ -24,19 +26,16 @@ from tab_khoa_hoc import KhoaHocTab
 from tab_qua_trinh_cap_xang import QuaTrinhCapXangTab
 from tab_tong_hop_petrolimex import TongHopPetrolimexTab
 from tab_tong_hop_cap_xang import TongHopCapXangTab
-from validate_panel import ValidateSheetPanel
 
 APP_DIR = app_dir()
 REPO_ROOT = APP_DIR.parent
 CAP_XANG_DATA_JSON = REPO_ROOT / "docs" / "cap_xang_data.json"
 
-# Sổ cấp xăng nhân viên gõ tay (mới nhất) nằm ở import/ (xem .gitignore) -
-# KHÔNG phải data/ (đó là file tham chiếu/định mức ít đổi, xem BKeHDMST.xlsx
-# bên dưới) - dùng cho 3 tab gộp từ app XacThucCapXang cũ (xem _build_ui).
-IMPORT_DIR = APP_DIR / "import"
-LEDGER_FILE = IMPORT_DIR / "Re_ Cấp nhiên liệu cho xe tập lái Phương thực hiện và tổng hợp (1).xlsx"
-DATA_DIR = APP_DIR / "data"
-BKEHDMST_FILE = DATA_DIR / "BKeHDMST.xlsx"
+# Sổ cấp xăng CHÍNH: DuLieuGTCC\Cấp Xăng\Re_ Cấp nhiên liệu ... tổng
+# hợp.xlsx - app chỉ đọc/ghi file này (xem so_cap_xang.py, tab SỔ CẤP XĂNG).
+# Tab XÁC THỰC & NHẬP PHIẾU mặc định mở thư mục/file đó.
+LEDGER_FILE = so_cap_xang.main_file()
+IMPORT_DIR = LEDGER_FILE.parent if LEDGER_FILE else APP_DIR / "import"
 
 # Không còn nút bấm tay - cứ 10 phút tự kiểm tra GitHub có gì mới 1 lần (xem
 # MainWindow._queue_sync), cộng với lúc mở app (QTimer.singleShot(0, ...)).
@@ -88,9 +87,13 @@ class _DataRepoWorker(QThread):
 
     finished_result = Signal(dict)
 
+    def __init__(self, push=False, reason="Mở phần mềm cấp xăng"):
+        super().__init__()
+        self.push, self.reason = push, reason
+
     def run(self):
         try:
-            result = data_repo.sync(push=False, reason="Mở phần mềm cấp xăng")
+            result = data_repo.sync(push=self.push, reason=self.reason)
         except Exception as exc:
             result = {"ok": False, "message": str(exc), "backups": []}
         self.finished_result.emit(result)
@@ -118,8 +121,10 @@ class MainWindow(QMainWindow):
         self.tab_qua_trinh = QuaTrinhCapXangTab(model)
         # 3 tab gộp từ app XacThucCapXang cũ (nay chạy chung 1 process/1
         # CapXangModel với 3 tab trên, không còn là app/exe riêng).
-        self.tab_xac_thuc = ValidateSheetPanel(model, IMPORT_DIR, LEDGER_FILE, "PETROLIMEX")
-        self.tab_dien_du_lieu = DienDuLieuPanel(model, DATA_DIR, BKEHDMST_FILE, "Sheet1")
+        # SỔ CẤP XĂNG thay 2 tab cũ ĐIỀN DỮ LIỆU (sổ gốc BKeHDMST) và XÁC
+        # THỰC DỮ LIỆU (sheet PETROLIMEX của 1 bản copy) - nay điền/kiểm tra
+        # thẳng trên file sổ chính và ghi lại vào đó.
+        self.tab_so_cap_xang = SoCapXangPanel(model)
         self.tab_nhap_so_tay = ExportPhieuPanel(model, IMPORT_DIR, LEDGER_FILE, "NLDACAP")
 
         tabs = QTabWidget()
@@ -129,9 +134,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_petrolimex, "TỔNG HỢP PETROLIMEX")
         tabs.addTab(self.tab_qua_trinh, "QUÁ TRÌNH CẤP XĂNG")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
-        tabs.addTab(self.tab_dien_du_lieu, "ĐIỀN DỮ LIỆU")
-        # 2 tab xác thực để cuối cùng.
-        tabs.addTab(self.tab_xac_thuc, "XÁC THỰC DỮ LIỆU")
+        tabs.addTab(self.tab_so_cap_xang, "SỔ CẤP XĂNG (EXCEL)")
         tabs.addTab(self.tab_nhap_so_tay, "XÁC THỰC && NHẬP PHIẾU")
 
         # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
@@ -172,6 +175,9 @@ class MainWindow(QMainWindow):
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
         self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
+        self.tab_so_cap_xang.so_da_ghi.connect(self._on_so_da_ghi)
+        self._data_push_worker = None
+        self._dang_cho_data_push = False
 
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
@@ -196,6 +202,32 @@ class MainWindow(QMainWindow):
         self._loi_data_repo = "" if result["ok"] else result["message"]
         self.tab_petrolimex.refresh()  # có thể vừa kéo về file sổ PETROLIMEX mới
         self.tab_qua_trinh.refresh()
+        self.tab_so_cap_xang.refresh()
+
+    def _on_so_da_ghi(self):
+        """Tab SỔ CẤP XĂNG vừa ghi file sổ - các tab đọc sổ tính lại, và đẩy
+        thư mục DuLieuGTCC lên GitHub cho máy khác (thread riêng; đang đẩy thì
+        đợi xong rồi đẩy thêm 1 lần)."""
+        self.tab_petrolimex.refresh()
+        self.tab_qua_trinh.refresh()
+        if not data_repo.is_git_repo():
+            return
+        if self._data_push_worker is not None:
+            self._dang_cho_data_push = True
+            return
+        self._data_push_worker = _DataRepoWorker(push=True, reason="Cập nhật sổ cấp xăng")
+        self._data_push_worker.finished_result.connect(self._on_data_push_done)
+        self._data_push_worker.start()
+
+    def _on_data_push_done(self, result):
+        self._data_push_worker = None
+        self._loi_data_repo = "" if result["ok"] else result["message"]
+        if result.get("backups"):
+            QMessageBox.warning(self, "Sổ cấp xăng bị sửa cùng lúc ở máy khác", result["message"])
+            self.tab_so_cap_xang.refresh()
+        if self._dang_cho_data_push:
+            self._dang_cho_data_push = False
+            self._on_so_da_ghi()
 
     def _on_khoa_hoc_doi(self):
         """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính

@@ -1,5 +1,6 @@
-"""Logic cho tab "Điền dữ liệu" (xem dien_du_lieu_panel.py) - tự động điền 2
-cột Giáo viên quản lý/Khóa cho sổ cái hóa đơn GỐC (vd BKeHDMST.xlsx - chưa ai
+"""Logic điền + kiểm tra cột Giáo viên quản lý/Khóa - dùng ở tab SỔ CẤP
+XĂNG (xem so_cap_xang_logic.py). Ban đầu viết để tự động điền 2 cột
+Giáo viên quản lý/Khóa cho sổ cái hóa đơn GỐC (vd BKeHDMST.xlsx - chưa ai
 gõ tay 3 cột Tự nhập) bằng cách suy luận TRỰC TIẾP từ dữ liệu khóa/giáo viên/
 xe trong docs/cap_xang_data.json: khớp BIỂN SỐ của dòng với biển số 1 nhóm
 (giáo viên, xe) trong 1 khóa, VÀ ngày hóa đơn phải nằm trong khoảng tu_ngay-
