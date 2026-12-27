@@ -342,6 +342,9 @@ def build(model, petro_rows, tu=None, den=None):
             "thieu_dinh_muc": False, "sua_tay": False, "da_cap": 0.0, "so_phieu": 0, "do_cay": 0.0,
             "tien": 0.0, "so_hd": 0, "nhien_lieu": set(), "doan": 0, "so_tu_dong": False,
             "doan_chi_tiet": [], "gv_tu_dien": False,
+            # Từng lần cấp phiếu ("cap") / đổ tại cây xăng ("do") - tab QUÁ
+            # TRÌNH CẤP XĂNG hiện theo ngày.
+            "events": [],
         }
 
     for c in model.courses:
@@ -398,6 +401,12 @@ def build(model, petro_rows, tu=None, den=None):
         row = row_for_std(course, xe, p.get("giao_vien", "")) if key[2] == "" else rows[key]
         row["da_cap"] += p.get("so_luong") or 0
         row["so_phieu"] += 1
+        row["events"].append({
+            "loai": "cap", "ngay": _to_date(p.get("ngay_cap")), "ngay_sai": False,
+            "so": p.get("so_phieu") or "", "xe": p.get("xe", ""), "gv": p.get("giao_vien", ""),
+            "mat_hang": p.get("mat_hang") or "", "lit": p.get("so_luong") or 0, "tien": 0,
+            "ghi_chu": p.get("ghi_chu") or "",
+        })
         if p.get("mat_hang"):
             row["nhien_lieu"].add(p["mat_hang"])
 
@@ -424,9 +433,17 @@ def build(model, petro_rows, tu=None, den=None):
         row["tien"] += h["tong_tien"]
         row["so_hd"] += 1
         row["nhien_lieu"].add(h["mat_hang"])
+        ev = {
+            "loai": "do", "ngay": h["ngay"], "ngay_sai": h.get("ngay_sai", False),
+            "so": h["so_hd"] + (f" (phiếu {h['so_phieu']})" if h.get("so_phieu") else ""),
+            "xe": h["bsx"], "gv": h["gv"], "mat_hang": h["mat_hang"], "lit": h["so_luong"],
+            "tien": h["tong_tien"], "ghi_chu": "",
+        }
+        row["events"].append(ev)
         if GHEP_DOAN in (kieu, kieu2):
             row["doan"] += 1
             ly_do = _ly_do_doan(h, course, key)
+            ev["ghi_chu"] = f"App ghép theo phỏng đoán: {ly_do}"
             row["doan_chi_tiet"].append(f"dòng {h['dong']} ({ly_do})")
             doan.append({**h, "ghep_vao": f"{course.get('lop', '')} - {key[1]} - {key[2] or HANG_SO_TU_DONG} ({ly_do})",
                          "ly_do_doan": ly_do})
