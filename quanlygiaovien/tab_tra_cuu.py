@@ -111,6 +111,10 @@ _BAO_LUU_COLUMNS = [
 ]
 
 
+def _html_escape(text):
+    return (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _fold(text):
     """Bỏ dấu + viết hoa + gộp khoảng trắng (gõ "nguyen van a" tìm ra "Nguyễn Văn A")."""
     return " ".join(DataModel._fold(text or "").split())
@@ -144,6 +148,9 @@ class TraCuuTab(QWidget):
         self._selected_hv_index = None
         self._provider = exam_extras.provider(model)
         self._provider.loaded.connect(self._on_extras_loaded)
+        # Bộ lọc đang áp dụng - mỗi lúc CHỈ 1: (loại, nhãn hiển thị) với loại
+        # là "teacher" / "course" / "student" / "ky", hoặc None.
+        self._active = None
         self._build_ui()
         self._load_filters()
         self._fill_ky_combo()  # kết quả thi có thể đã nạp xong từ trước
@@ -182,7 +189,13 @@ class TraCuuTab(QWidget):
 
     def _show_ky(self, *_, switch_tab=True):
         ky = self.cbo_ky.currentData()
-        self.ky_panel.show_ky(ky, self.cbo_ky_loai.currentText(), self._extras)
+        if ky is not None and switch_tab:
+            self._set_active("ky", self.cbo_ky.currentText())
+            self._show_rows([], "Đang xem theo kỳ tốt nghiệp - danh sách ở tab \"Kết quả theo kỳ tốt nghiệp\" bên dưới.")
+        elif ky is None and self._active and self._active[0] == "ky":
+            self._set_active(None)
+        # Lọc Đạt/Trượt/Vắng: dùng nút lọc ở cột "Kết quả" của bảng kỳ.
+        self.ky_panel.show_ky(ky, exam_extras.TAT_CA, self._extras)
         if ky is not None and switch_tab:
             self.detail_tabs.setCurrentWidget(self.ky_panel)
             # Bảng khóa/xe phía trên không dùng khi xem theo kỳ - thu nhỏ để
@@ -201,7 +214,8 @@ class TraCuuTab(QWidget):
         form_layout = QHBoxLayout()
         box_layout.addLayout(form_layout)
 
-        form_layout.addWidget(QLabel("Tên giáo viên:"))
+        self.lbl_f_teacher = QLabel("Tên giáo viên:")
+        form_layout.addWidget(self.lbl_f_teacher)
         self.cbo_teacher = QComboBox()
         self.cbo_teacher.setEditable(True)
         self.cbo_teacher.setInsertPolicy(QComboBox.NoInsert)
@@ -211,7 +225,8 @@ class TraCuuTab(QWidget):
 
         form_layout.addSpacing(20)
 
-        form_layout.addWidget(QLabel("Mã khóa:"))
+        self.lbl_f_course = QLabel("Mã khóa:")
+        form_layout.addWidget(self.lbl_f_course)
         self.cbo_course = QComboBox()
         self.cbo_course.setEditable(True)
         self.cbo_course.setInsertPolicy(QComboBox.NoInsert)
@@ -223,7 +238,8 @@ class TraCuuTab(QWidget):
 
         row2 = QHBoxLayout()
         box_layout.addLayout(row2)
-        row2.addWidget(QLabel("Học viên:"))
+        self.lbl_f_student = QLabel("Học viên:")
+        row2.addWidget(self.lbl_f_student)
         # Combobox học viên: chọn trong danh sách (sắp theo TÊN) hoặc gõ để
         # lọc - gõ không dấu vẫn ra (xem _setup_student_completer); gõ xong
         # Enter mà không chọn ai thì tìm mọi học viên có tên/ngày sinh chứa
@@ -256,7 +272,8 @@ class TraCuuTab(QWidget):
 
         row3 = QHBoxLayout()
         box_layout.addLayout(row3)
-        row3.addWidget(QLabel("Kỳ tốt nghiệp:"))
+        self.lbl_f_ky = QLabel("Kỳ tốt nghiệp:")
+        row3.addWidget(self.lbl_f_ky)
         self.cbo_ky = QComboBox()
         self.cbo_ky.setMinimumContentsLength(28)
         self.cbo_ky.setMaxVisibleItems(20)
@@ -268,12 +285,26 @@ class TraCuuTab(QWidget):
         self.cbo_ky.addItem("(đang tải kết quả thi...)", None)
         self.cbo_ky.currentIndexChanged.connect(self._show_ky)
         row3.addWidget(self.cbo_ky, 1)
-        row3.addWidget(QLabel("Kết quả:"))
-        self.cbo_ky_loai = QComboBox()
-        self.cbo_ky_loai.addItems(exam_extras.KET_QUA_CHOICES)
-        self.cbo_ky_loai.currentIndexChanged.connect(self._show_ky)
-        row3.addWidget(self.cbo_ky_loai)
         row3.addStretch(1)
+
+        # Dòng báo bộ lọc đang áp dụng (app chỉ lọc theo 1 tiêu chí mỗi lúc:
+        # chọn tiêu chí mới thì các ô còn lại tự xóa trắng).
+        row4 = QHBoxLayout()
+        box_layout.addLayout(row4)
+        self.lbl_active = QLabel()
+        self.lbl_active.setTextFormat(Qt.RichText)
+        row4.addWidget(self.lbl_active, 1)
+        self.btn_clear_filter = QPushButton("Bỏ lọc")
+        self.btn_clear_filter.setToolTip("Xóa tiêu chí tra cứu đang áp dụng")
+        self.btn_clear_filter.clicked.connect(self._clear_filter)
+        row4.addWidget(self.btn_clear_filter)
+        self._filter_widgets = {
+            "teacher": (self.lbl_f_teacher, self.cbo_teacher, "giáo viên"),
+            "course": (self.lbl_f_course, self.cbo_course, "mã khóa"),
+            "student": (self.lbl_f_student, self.cbo_student, "học viên"),
+            "ky": (self.lbl_f_ky, self.cbo_ky, "kỳ tốt nghiệp"),
+        }
+        self._set_active(None)
 
         outer.addWidget(box)
 
@@ -351,6 +382,7 @@ class TraCuuTab(QWidget):
         self.cbo_teacher.setCompleter(completer)
 
         self.cbo_course.clear()
+        self.cbo_course.addItem("", None)
         course_labels = []
         for c in self.model.all_courses():
             label = f"{c['ma_khoa']} ({c['lop']})"
@@ -436,7 +468,22 @@ class TraCuuTab(QWidget):
         theo giáo viên đang chọn (nếu có) để bảng kết quả không bị cũ."""
         self._reload_extras()  # file kết quả sát hạch/thi tốt nghiệp có thể vừa đổi
         teacher_text = self.cbo_teacher.currentText().strip()
+        course = self.cbo_course.currentData()
+        student_text = self.cbo_student.currentText().strip()
+        kind = self._active[0] if self._active else None
         self._load_filters()
+        if kind == "course" and course:
+            idx = self.cbo_course.findData(course)
+            if idx >= 0:
+                self.cbo_course.setCurrentIndex(idx)
+                self._search_by_course()
+                return
+        if kind == "student" and student_text:
+            self.cbo_student.setEditText(student_text)
+            self._search_by_student()
+            return
+        if kind == "ky":
+            return  # _fill_ky_combo giữ kỳ đang chọn khi kết quả thi nạp xong
         if teacher_text:
             idx = self.cbo_teacher.findText(teacher_text)
             if idx >= 0:
@@ -453,8 +500,11 @@ class TraCuuTab(QWidget):
             name = self.cbo_teacher.currentText()
         name = name.strip()
         if not name:
+            if self._active and self._active[0] == "teacher":
+                self._set_active(None)
             self._show_rows([], "Chọn hoặc nhập tên giáo viên để tra cứu.")
             return
+        self._set_active("teacher", name)
         rows = self.model.search_by_teacher(name)
         self._show_rows(rows, f"Kết quả tra cứu theo giáo viên '{name}': {len(rows)} khóa")
 
@@ -463,6 +513,7 @@ class TraCuuTab(QWidget):
         if not ma_khoa:
             return
         self._student_needle = None
+        self._set_active("course", self.cbo_course.currentText())
         rows = self.model.search_by_course(ma_khoa)
         self._show_rows(rows, f"Kết quả tra cứu theo khóa '{ma_khoa}': {len(rows)} giáo viên/xe")
 
@@ -487,6 +538,7 @@ class TraCuuTab(QWidget):
         """Bảng kết quả liệt kê các khóa/xe có học viên khớp `match`; chọn 1
         dòng thì tự chọn học viên đó và hiện các lần thi tốt nghiệp/sát hạch."""
         self._student_needle = match
+        self._set_active("student", label)
         rows, so_hv = [], 0
         for c in self.model.all_courses():
             for r in self.model.search_by_course(c["ma_khoa"]):
@@ -501,6 +553,67 @@ class TraCuuTab(QWidget):
         )
         if not rows:
             self.exam_detail.clear("Không tìm thấy học viên nào khớp.")
+
+    # ---------------- bộ lọc đang áp dụng ----------------
+    _ACTIVE_STYLE = "QComboBox { border: 2px solid #1a73e8; background: #e8f0fe; }"
+
+    def _set_active(self, kind, text=""):
+        """Đặt tiêu chí tra cứu đang dùng: xóa trắng các ô lọc KHÁC (app chỉ
+        lọc theo 1 tiêu chí), tô xanh ô đang lọc và ghi rõ ở dòng "Đang lọc"."""
+        self._active = (kind, text) if kind else None
+        for k, (lbl, cbo, _name) in self._filter_widgets.items():
+            on = k == kind
+            cbo.setStyleSheet(self._ACTIVE_STYLE if on else "")
+            f = lbl.font()
+            f.setBold(on)
+            lbl.setFont(f)
+            if not on and kind is not None:
+                self._reset_filter_widget(k)
+        if kind:
+            name = self._filter_widgets[kind][2]
+            self.lbl_active.setText(
+                f"<span style='color:#1a73e8'>&#9658; Đang lọc theo <b>{name}</b>: "
+                f"<b>{_html_escape(text)}</b></span>"
+                "<span style='color:gray'> (mỗi lần chỉ lọc theo 1 tiêu chí - chọn tiêu chí khác "
+                "thì ô cũ tự xóa)</span>"
+            )
+        else:
+            self.lbl_active.setText(
+                "<span style='color:gray'>Chưa lọc - chọn giáo viên, mã khóa, học viên "
+                "hoặc kỳ tốt nghiệp (mỗi lần chỉ lọc theo 1 tiêu chí).</span>"
+            )
+        self.btn_clear_filter.setEnabled(bool(kind))
+
+    def _reset_filter_widget(self, k):
+        """Xóa trắng 1 ô lọc (không phát tín hiệu tìm kiếm)."""
+        cbo = self._filter_widgets[k][1]
+        if (cbo.currentData() is None) if k == "ky" else not cbo.currentText():
+            return  # đã trống - khỏi làm gì (tránh nhảy bảng khi đang gõ)
+        cbo.blockSignals(True)
+        if k == "student":
+            cbo.setEditText("")
+        else:
+            cbo.setCurrentIndex(0)
+            if cbo.isEditable():
+                cbo.setEditText("")
+        cbo.blockSignals(False)
+        if k == "ky":
+            self.ky_panel.show_ky(None, exam_extras.TAT_CA, self._extras)
+            if self.detail_tabs.currentWidget() is self.ky_panel:
+                self.detail_tabs.setCurrentIndex(0)
+            total = sum(self.splitter.sizes())
+            if total >= 200:
+                self.splitter.setSizes([total // 2, total - total // 2])
+
+    def _clear_filter(self):
+        kind = self._active[0] if self._active else None
+        if kind is None:
+            return
+        self._student_needle = None
+        self._reset_filter_widget(kind)
+        self._set_active(None)
+        self._show_rows([], "Chọn hoặc nhập tên giáo viên để tra cứu.")
+        self.exam_detail.clear("Chọn một học viên để xem các lần thi.")
 
     def _show_rows(self, rows, summary_text):
         self._current_rows = rows
