@@ -5,7 +5,7 @@ from openpyxl import Workbook
 from openpyxl.worksheet.filters import AutoFilter
 from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
 from PySide6.QtCore import QSortFilterProxyModel, Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtGui import QColor, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QCompleter,
     QComboBox,
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -29,7 +28,7 @@ from export_done import show_export_done
 import exam_extras
 import publish_data
 import report_export_dialog
-from exam_extras import KyTotNghiepPanel, StudentExamDetail, exam_extra_values, load_exam_extras
+from exam_extras import exam_extra_values, load_exam_extras
 from data_model import DataModel, _parse_date
 from report_export_dialog import MODE_TEACHER, MODE_TIME, ReportExportDialog
 
@@ -120,6 +119,7 @@ def _fold(text):
     return " ".join(DataModel._fold(text or "").split())
 
 
+_HIT_BG = QColor("#fff3b0")  # nền vàng: học viên khớp tìm kiếm / kỳ đang lọc
 _FOLD_ROLE = Qt.ItemDataRole.UserRole + 1  # tên học viên đã bỏ dấu - để lọc gợi ý
 
 
@@ -168,7 +168,7 @@ class TraCuuTab(QWidget):
             self._render_hoc_vien(self._current_group)
         self._fill_ky_combo()
         if self.cbo_ky.currentData() is not None:
-            self._show_ky(switch_tab=False)
+            self._show_ky()
 
     # ---------------- chọn kỳ thi tốt nghiệp ----------------
     def _fill_ky_combo(self):
@@ -187,24 +187,18 @@ class TraCuuTab(QWidget):
             self.cbo_ky.setCurrentIndex(idx if idx >= 0 else 0)
         self.cbo_ky.blockSignals(False)
 
-    def _show_ky(self, *_, switch_tab=True):
+    def _show_ky(self, *_):
+        """Lọc theo kỳ tốt nghiệp: bảng trên = các khóa/xe có học viên thi kỳ
+        đó, danh sách học viên tô vàng các em thi kỳ đó."""
         ky = self.cbo_ky.currentData()
-        if ky is not None and switch_tab:
-            self._set_active("ky", self.cbo_ky.currentText())
-            self._show_rows([], "Đang xem theo kỳ tốt nghiệp - danh sách ở tab \"Kết quả theo kỳ tốt nghiệp\" bên dưới.")
-        elif ky is None and self._active and self._active[0] == "ky":
-            self._set_active(None)
-        # Lọc Đạt/Trượt/Vắng: dùng nút lọc ở cột "Kết quả" của bảng kỳ.
-        self.ky_panel.show_ky(ky, exam_extras.TAT_CA, self._extras)
-        if ky is not None and switch_tab:
-            self.detail_tabs.setCurrentWidget(self.ky_panel)
-            # Bảng khóa/xe phía trên không dùng khi xem theo kỳ - thu nhỏ để
-            # bảng kỳ đủ chỗ (kéo thanh chia để mở lại).
-            total = sum(self.splitter.sizes())
-            if total < 200:  # tab chưa hiện lần nào - sizes() còn 0
-                total = 800
-            top = max(80, int(total * 0.15))
-            self.splitter.setSizes([top, total - top])
+        if ky is None:
+            if self._active and self._active[0] == "ky":
+                self._clear_filter()
+            return
+        keys = exam_extras.keys_of_ky(self._extras, ky)
+        self._run_student_search(
+            lambda hv: exam_extras.student_key(hv) in keys, self.cbo_ky.currentText(), kind="ky",
+        )
 
     def _build_ui(self):
         outer = QVBoxLayout(self)
@@ -338,8 +332,6 @@ class TraCuuTab(QWidget):
         self.lbl_detail = QLabel("Chọn một dòng kết quả để xem chi tiết.")
         detail_layout.addWidget(self.lbl_detail)
 
-        self.detail_tabs = QTabWidget()
-
         self.tbl_hoc_vien = QTableWidget()
         self.tbl_hoc_vien.setColumnCount(len(HOC_VIEN_COLUMNS))
         self.tbl_hoc_vien.setHorizontalHeaderLabels(HOC_VIEN_COLUMNS)
@@ -349,15 +341,7 @@ class TraCuuTab(QWidget):
         self.tbl_hoc_vien.setSelectionBehavior(QTableWidget.SelectRows)
         self.tbl_hoc_vien.setSelectionMode(QTableWidget.SingleSelection)
         self.tbl_hoc_vien.itemSelectionChanged.connect(self._on_student_selected)
-        self.detail_tabs.addTab(self.tbl_hoc_vien, "Danh sách học viên")
-
-        self.exam_detail = StudentExamDetail()
-        self.detail_tabs.addTab(self.exam_detail, "Các lần thi của học viên")
-
-        self.ky_panel = KyTotNghiepPanel(self.model)
-        self.detail_tabs.addTab(self.ky_panel, "Kết quả theo kỳ tốt nghiệp")
-
-        detail_layout.addWidget(self.detail_tabs)
+        detail_layout.addWidget(self.tbl_hoc_vien)
         splitter.addWidget(detail_widget)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 1)
@@ -546,11 +530,11 @@ class TraCuuTab(QWidget):
     def _search_student_key(self, key, label):
         self._run_student_search(lambda hv: exam_extras.student_key(hv) == key, label)
 
-    def _run_student_search(self, match, label):
-        """Bảng kết quả liệt kê các khóa/xe có học viên khớp `match`; chọn 1
-        dòng thì tự chọn học viên đó và hiện các lần thi tốt nghiệp/sát hạch."""
+    def _run_student_search(self, match, label, kind="student"):
+        """Bảng kết quả liệt kê các khóa/xe có học viên khớp `match`; danh
+        sách học viên của khóa/xe đang chọn tô vàng các học viên khớp."""
         self._student_needle = match
-        self._set_active("student", label)
+        self._set_active(kind, label)
         rows, so_hv = [], 0
         for c in self.model.all_courses():
             for r in self.model.search_by_course(c["ma_khoa"]):
@@ -560,11 +544,11 @@ class TraCuuTab(QWidget):
                     so_hv += n
         self._show_rows(
             rows,
-            f"Kết quả tìm học viên '{label}': {so_hv} học viên trong {len(rows)} khóa/xe"
-            + ("" if rows else " - thử gõ ít chữ hơn hoặc kiểm tra ngày sinh."),
+            (f"Kỳ tốt nghiệp {label}: {so_hv} học viên trong {len(rows)} khóa/xe (tô vàng)"
+             if kind == "ky" else
+             f"Kết quả tìm học viên '{label}': {so_hv} học viên trong {len(rows)} khóa/xe"
+             + ("" if rows else " - thử gõ ít chữ hơn hoặc kiểm tra ngày sinh.")),
         )
-        if not rows:
-            self.exam_detail.clear("Không tìm thấy học viên nào khớp.")
 
     # ---------------- bộ lọc đang áp dụng ----------------
     _ACTIVE_STYLE = "QComboBox { border: 2px solid #1a73e8; background: #e8f0fe; }"
@@ -609,13 +593,6 @@ class TraCuuTab(QWidget):
             if cbo.isEditable():
                 cbo.setEditText("")
         cbo.blockSignals(False)
-        if k == "ky":
-            self.ky_panel.show_ky(None, exam_extras.TAT_CA, self._extras)
-            if self.detail_tabs.currentWidget() is self.ky_panel:
-                self.detail_tabs.setCurrentIndex(0)
-            total = sum(self.splitter.sizes())
-            if total >= 200:
-                self.splitter.setSizes([total // 2, total - total // 2])
 
     def _clear_filter(self):
         kind = self._active[0] if self._active else None
@@ -625,7 +602,6 @@ class TraCuuTab(QWidget):
         self._reset_filter_widget(kind)
         self._set_active(None)
         self._show_rows([], "Chọn hoặc nhập tên giáo viên để tra cứu.")
-        self.exam_detail.clear("Chọn một học viên để xem các lần thi.")
 
     def _show_rows(self, rows, summary_text):
         self._current_rows = rows
@@ -704,10 +680,13 @@ class TraCuuTab(QWidget):
                 hv.get("ket_qua_thi", ""), hv.get("ngay_tot_nghiep", ""),
                 *[str(v) for v in extra], hv.get("dia_chi", ""),
             ]
+            hit = bool(self._student_needle and self._student_needle(hv))
             for col, val in enumerate(values):
                 item = QTableWidgetItem(val)
                 if col == 0:
                     item.setData(Qt.ItemDataRole.UserRole, row)  # chỉ số trong group["hoc_vien"]
+                if hit:  # học viên khớp tìm kiếm / thi kỳ đang lọc
+                    item.setBackground(_HIT_BG)
                 self.tbl_hoc_vien.setItem(row, col, item)
         self.tbl_hoc_vien.setSortingEnabled(True)
         self.tbl_hoc_vien.resizeColumnsToContents()
@@ -729,11 +708,8 @@ class TraCuuTab(QWidget):
                     self.tbl_hoc_vien.selectRow(r)
                     self.tbl_hoc_vien.scrollToItem(it)
                     break
-            if self._student_needle:
-                self.detail_tabs.setCurrentWidget(self.exam_detail)
         else:
             self._selected_hv_index = None
-            self.exam_detail.clear()
 
     def _on_student_selected(self):
         group = self._current_group
@@ -746,9 +722,6 @@ class TraCuuTab(QWidget):
         if idx is None or idx >= len(hoc_vien):
             return
         self._selected_hv_index = idx
-        r = self._current_row
-        khoa = f"khóa {r['ma_khoa']} ({r['lop']}), GV {r['giao_vien']}, xe {r['xe']}" if r else ""
-        self.exam_detail.set_student(hoc_vien[idx], self._extras, khoa)
 
     # ---------------- xuất báo cáo ----------------
     def _on_export(self):
