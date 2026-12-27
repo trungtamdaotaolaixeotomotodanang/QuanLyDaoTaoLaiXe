@@ -255,9 +255,6 @@ class TraCuuTab(QWidget):
         self.cbo_student.activated.connect(self._on_student_combo_activated)
         self.cbo_student.lineEdit().returnPressed.connect(self._search_by_student)
         row2.addWidget(self.cbo_student, 1)
-        btn_student = QPushButton("Tìm học viên")
-        btn_student.clicked.connect(self._search_by_student)
-        row2.addWidget(btn_student)
         row2.addSpacing(20)
         form_layout = row2
         self.btn_export = QPushButton("Xuất báo cáo...")
