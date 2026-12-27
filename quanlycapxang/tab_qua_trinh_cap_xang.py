@@ -1,22 +1,21 @@
 """Tab QUÁ TRÌNH CẤP XĂNG - theo dõi từng giáo viên:
 - Bên trái: danh sách giáo viên (có ô tìm, gõ không dấu được).
 - Bên phải: các khóa/xe của giáo viên đó, mới nhất trước - mỗi khóa/xe 1
-  bảng theo NGÀY: lần cấp phiếu (phiếu cấp xăng trong app) và lần đổ thật
-  tại cây xăng (hóa đơn sheet PETROLIMEX), kèm lũy kế và số còn lại so với
-  định mức. Mặc định 3 khóa gần nhất, nút "Hiển thị thêm" nạp thêm khóa cũ.
+  sơ đồ DÒNG THỜI GIAN (timeline_views.TrucNgang): lần cấp phiếu (phiếu cấp
+  xăng trong app) phía trên trục, lần đổ thật tại cây xăng (hóa đơn sheet
+  PETROLIMEX) phía dưới, kèm ngày + số lít; dòng tóm tắt có định mức / đã
+  cấp / đã đổ / còn lại. Mặc định 3 khóa gần nhất, nút "Hiển thị thêm" nạp
+  thêm khóa cũ.
 
 Số liệu ghép phiếu/hóa đơn vào khóa/xe dùng CHUNG logic với tab TỔNG HỢP
 PETROLIMEX (tong_hop_petrolimex.build) nên hai tab luôn khớp nhau."""
 from datetime import date
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QFrame,
     QGroupBox,
-    QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -24,8 +23,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSplitter,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -35,17 +32,6 @@ import timeline_views
 import tong_hop_petrolimex as th
 
 SO_KHOA_MOI_LAN = 3
-
-COLUMNS = [
-    "Ngày", "Loại", "Số phiếu / Số HĐ", "Xe", "GV ghi trên phiếu/HĐ", "Nhiên liệu",
-    "Cấp (lít)", "Đổ tại cây (lít)", "Tiền (đ)", "Lũy kế cấp", "Lũy kế đổ",
-    "Còn lại (ĐM - đổ)", "Ghi chú",
-]
-_C_CAP, _C_DO, _C_CON_LAI = 6, 7, 11
-
-_BG_CAP = QColor("#e8f0fe")   # lần cấp phiếu - xanh dương nhạt
-_BG_DO = QColor("#e6f4ea")    # lần đổ tại cây xăng - xanh lá nhạt
-_RED = QColor("#b3261e")
 
 _ROLE_NAME = Qt.ItemDataRole.UserRole
 _ROLE_FOLD = Qt.ItemDataRole.UserRole + 1
@@ -59,10 +45,6 @@ def _so(v):
 
 def _tien(v):
     return f"{v:,.0f}".replace(",", ".") if v else ""
-
-
-def _ngay(d):
-    return d.strftime("%d/%m/%Y") if d else "(không rõ ngày)"
 
 
 def _khoa_units(rows, teacher):
@@ -127,10 +109,12 @@ class QuaTrinhCapXangTab(QWidget):
         self.lbl_gv.setFont(f)
         rv.addWidget(self.lbl_gv)
         self.lbl_chu_thich = QLabel(
-            "<span style='background:#e8f0fe'>&nbsp;Cấp phiếu&nbsp;</span> = phiếu cấp xăng trong app &nbsp; "
-            "<span style='background:#e6f4ea'>&nbsp;Đổ tại cây&nbsp;</span> = hóa đơn đổ thật ở cây xăng "
-            "(sheet PETROLIMEX) &nbsp; - &nbsp; Còn lại = Định mức - Lũy kế đổ tại cây."
+            "<span style='color:#1a73e8'><b>● Cấp phiếu</b></span> (phía trên trục) = phiếu cấp xăng trong app &nbsp; "
+            "<span style='color:#188038'><b>● Đổ tại cây</b></span> (phía dưới trục) = hóa đơn đổ thật ở cây xăng "
+            "(sheet PETROLIMEX) &nbsp; - &nbsp; chấm to nhỏ theo số lít, rê chuột vào chấm để xem chi tiết. "
+            "Còn lại = Định mức - Đã đổ tại cây."
         )
+        self.lbl_chu_thich.setWordWrap(True)
         rv.addWidget(self.lbl_chu_thich)
 
         self.scroll = QScrollArea()
@@ -249,15 +233,15 @@ class QuaTrinhCapXangTab(QWidget):
     def _hien_them(self):
         """Nạp thêm SO_KHOA_MOI_LAN khóa (cũ hơn các khóa đang hiện)."""
         end = min(len(self._units), self._shown + SO_KHOA_MOI_LAN)
-        for i, (ma_khoa, rows) in enumerate(self._units[self._shown:end], start=self._shown):
-            box = self._khoa_box(ma_khoa, rows, so_do=(i == 0))
+        for ma_khoa, rows in self._units[self._shown:end]:
+            box = self._khoa_box(ma_khoa, rows)
             self.content_layout.insertWidget(self.content_layout.count() - 1, box)
         self._shown = end
         con = len(self._units) - self._shown
         self.btn_them.setVisible(con > 0)
         self.btn_them.setText(f"Hiển thị thêm {min(con, SO_KHOA_MOI_LAN)} khóa cũ hơn (còn {con} khóa)")
 
-    def _khoa_box(self, ma_khoa, rows, so_do=False):
+    def _khoa_box(self, ma_khoa, rows):
         c = self._courses.get(ma_khoa, {})
         ma = ", ".join(ma_khoa.split())  # khóa gộp: nhiều mã cách nhau xuống dòng
         box = QGroupBox(f"{c.get('lop', '')}  -  {ma}  -  {c.get('tu_ngay', '')} → {c.get('den_ngay', '')}"
@@ -268,19 +252,10 @@ class QuaTrinhCapXangTab(QWidget):
         v = QVBoxLayout(box)
         for r in sorted(rows, key=lambda r: (r["so_tu_dong"], r["xe"])):
             v.addWidget(self._xe_summary(r))
-            if so_do:
-                # Tạm thời: khóa đầu tiên hiện đủ 5 kiểu sơ đồ để người dùng chọn.
-                tu, den = th._to_date(c.get("tu_ngay")), th._to_date(c.get("den_ngay"))
-                for ten, mo_ta, cls in timeline_views.STYLES:
-                    sub = QGroupBox(ten)
-                    sv = QVBoxLayout(sub)
-                    note = QLabel(mo_ta)
-                    note.setStyleSheet("color: gray; font-weight: normal;")
-                    sv.addWidget(note)
-                    sv.addWidget(cls(r["events"], r["tong"], tu, den))
-                    v.addWidget(sub)
-            else:
-                v.addWidget(self._xe_table(r))
+            chart = timeline_views.TrucNgang(
+                r["events"], r["tong"], th._to_date(c.get("tu_ngay")), th._to_date(c.get("den_ngay")),
+            )
+            v.addWidget(chart)
         return box
 
     def _xe_summary(self, r):
@@ -301,53 +276,3 @@ class QuaTrinhCapXangTab(QWidget):
         lbl.setFont(QFont(self.font()))
         lbl.setWordWrap(True)
         return lbl
-
-    def _xe_table(self, r):
-        events = sorted(r["events"], key=lambda e: (e["ngay"] is None or e["ngay_sai"], e["ngay"] or date.min,
-                                                     e["loai"] != "cap"))
-        tbl = QTableWidget(max(1, len(events)), len(COLUMNS))
-        tbl.setHorizontalHeaderLabels(COLUMNS)
-        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
-        tbl.verticalHeader().setVisible(False)
-        tbl.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        tbl.setFont(QFont(self.font()))
-        if not events:
-            it = QTableWidgetItem("Chưa có lần cấp phiếu / đổ xăng nào.")
-            it.setForeground(QColor("gray"))
-            tbl.setItem(0, 0, it)
-            tbl.setSpan(0, 0, 1, len(COLUMNS))
-        luy_cap = luy_do = 0.0
-        for i, e in enumerate(events):
-            cap = e["lit"] if e["loai"] == "cap" else None
-            do = e["lit"] if e["loai"] == "do" else None
-            luy_cap += cap or 0
-            luy_do += do or 0
-            con_lai = None if r["tong"] is None else r["tong"] - luy_do
-            ngay = _ngay(e["ngay"]) + (" (ngày ghi sai)" if e["ngay_sai"] else "")
-            values = [
-                ngay, "Cấp phiếu" if cap is not None else "Đổ tại cây", e["so"], e["xe"], e["gv"],
-                e["mat_hang"], _so(cap), _so(do), _tien(e["tien"]), _so(luy_cap), _so(luy_do),
-                _so(con_lai), e["ghi_chu"],
-            ]
-            bg = _BG_CAP if cap is not None else _BG_DO
-            for col, val in enumerate(values):
-                it = QTableWidgetItem(val)
-                it.setBackground(bg)
-                if col in (_C_CAP, _C_DO, 8, 9, 10, _C_CON_LAI):
-                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-                if col == _C_CON_LAI and con_lai is not None and con_lai < 0:
-                    it.setForeground(_RED)
-                if col == len(COLUMNS) - 1 and val:
-                    it.setToolTip(val)
-                tbl.setItem(i, col, it)
-        tbl.resizeColumnsToContents()
-        hdr = tbl.horizontalHeader()
-        hdr.setSectionResizeMode(len(COLUMNS) - 1, QHeaderView.Stretch)
-        for col in range(len(COLUMNS) - 1):
-            if tbl.columnWidth(col) > 260:
-                tbl.setColumnWidth(col, 260)
-        # Cao vừa đủ mọi dòng - cuộn bằng thanh cuộn chung của khung bên phải.
-        h = hdr.sizeHint().height() + sum(tbl.rowHeight(i) for i in range(tbl.rowCount())) + 2 * tbl.frameWidth() + 18
-        tbl.setFixedHeight(h)
-        return tbl
