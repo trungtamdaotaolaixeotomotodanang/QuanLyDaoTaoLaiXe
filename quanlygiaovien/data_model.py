@@ -56,6 +56,9 @@ class DataModel:
         self.source_files = raw.get("source_files", [])
         self.courses = raw.get("courses", [])
         self.dsgv_names = set()
+        # ma_gv -> thông tin GV (DSGV) - giữ lại để tra MÃ SỐ GV (vd xuất DS
+        # không đạt sát hạch); reload() không truyền dsgv thì giữ bản cũ.
+        self.dsgv = dsgv or getattr(self, "dsgv", {}) or {}
         if dsgv:
             self.dsgv_names = {rec["ten"] for rec in dsgv.values() if rec.get("ten")}
             self._resolve_teacher_names(dsgv)

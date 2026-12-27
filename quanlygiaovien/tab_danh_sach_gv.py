@@ -47,6 +47,7 @@ _MAU_COT_HANG = QColor("#fff3b0")
 CAC_HANG_LAI_XE = ["B", "C1", "C", "D1", "D2", "CE"]
 
 import attach_files
+from export_done import show_export_done
 import detail_dialog
 import publish_data
 import roster_xml
@@ -563,7 +564,6 @@ class DanhSachGiaoVienTab(QWidget):
         except Exception as exc:  # báo lỗi rõ ràng, không để app crash
             QMessageBox.critical(self, "Lỗi", str(exc))
             return
-        QMessageBox.information(
-            self, "Hoàn tất",
-            f"Đã xuất {len(teachers)} thẻ giáo viên ({so_trang} trang) vào:\n{path}",
+        show_export_done(
+            self, f"Đã xuất {len(teachers)} thẻ giáo viên ({so_trang} trang) vào:\n{path}", path,
         )

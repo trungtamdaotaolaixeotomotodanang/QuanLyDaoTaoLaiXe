@@ -42,7 +42,7 @@ import excel_validate
 import dien_du_lieu_logic as logic
 from column_toggle import ColumnToggle
 from excel_filter import SORT_ROLE, SortItem, TableFilter, raw_sort_key
-from excel_export import ReportWorkbook, ask_new_output_path
+from excel_export import ReportWorkbook, ask_new_output_path, show_export_done
 from table_expand import add_expand_button
 from style import icon as _icon
 from fast_fill import fast_fill
@@ -593,7 +593,4 @@ class DienDuLieuPanel(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        QMessageBox.information(
-            self, "Hoàn tất",
-            f"Đã xuất {len(rows_out)} dòng ra:\n{path}\n\n{self.lbl_summary.text()}"
-        )
+        show_export_done(self, f"Đã xuất {len(rows_out)} dòng ra:\n{path}\n\n{self.lbl_summary.text()}", path)

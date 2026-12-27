@@ -217,3 +217,56 @@ def ask_report_path(parent, title, file_name):
         return None
     settings.setValue(_LAST_DIR_KEY, str(Path(path).parent))
     return path
+
+
+# ---------------- báo xuất xong: Mở file / Mở thư mục / OK ----------------
+# (quanlygiaovien/export_done.py có bản tương tự - sửa ở đây thì cân nhắc sửa
+# cả bản bên kia.)
+def open_file(path):
+    import os
+    import sys
+
+    if sys.platform == "win32":
+        os.startfile(os.path.normpath(path))
+    else:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
+def open_folder(path):
+    """Mở thư mục chứa `path` và chọn sẵn file đó (Windows)."""
+    import os
+    import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+    else:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
+
+
+def show_export_done(parent, text, path, title="Hoàn tất"):
+    """Báo xuất xong + 3 nút Mở file / Mở thư mục / OK - dùng cho MỌI chức
+    năng xuất/lưu file Excel của app."""
+    from PySide6.QtWidgets import QMessageBox
+
+    box = QMessageBox(QMessageBox.Information, title, text, parent=parent)
+    btn_file = box.addButton("Mở file", QMessageBox.AcceptRole)
+    btn_dir = box.addButton("Mở thư mục", QMessageBox.ActionRole)
+    btn_ok = box.addButton("OK", QMessageBox.RejectRole)
+    box.setDefaultButton(btn_ok)
+    box.setEscapeButton(btn_ok)
+    box.exec()
+    clicked = box.clickedButton()
+    try:
+        if clicked is btn_file:
+            open_file(path)
+        elif clicked is btn_dir:
+            open_folder(path)
+    except OSError as exc:
+        QMessageBox.warning(parent, "Không mở được", f"{exc}\n{path}")

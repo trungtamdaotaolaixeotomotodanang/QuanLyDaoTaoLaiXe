@@ -31,7 +31,7 @@ import excel_validate
 import merge_tu_nhap_logic as logic
 import merge_tu_nhap_write as writer
 import validate1_logic
-from excel_export import ask_new_output_path
+from excel_export import ask_new_output_path, show_export_done
 from style import icon as _icon
 from fast_fill import fast_fill
 
@@ -429,8 +429,9 @@ class MergeTuNhapPanel(QWidget):
             QMessageBox.warning(self, "Không lưu được", str(exc))
             return
         n_dien = sum(1 for it in self._fill_results if any(v is not None for v in it["values"].values()))
-        QMessageBox.information(
-            self, "Hoàn tất",
+        show_export_done(
+            self,
             f"Đã điền chắc chắn {n_dien}/{len(self._fill_results)} dòng, lưu vào:\n{path}\n\n"
             "Các dòng còn trống (không khớp/mơ hồ) - mở file lên tự nhập tiếp.",
+            path,
         )

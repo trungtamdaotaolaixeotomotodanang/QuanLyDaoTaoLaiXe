@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 
 import excel_validate
 import validate1_logic
-from excel_export import ReportWorkbook, ask_new_output_path
+from excel_export import ReportWorkbook, ask_new_output_path, show_export_done
 from excel_filter import SORT_ROLE, SortItem, TableFilter, raw_sort_key
 from table_expand import add_expand_button
 from style import icon as _icon
@@ -699,8 +699,9 @@ class ValidateSheetPanel(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        QMessageBox.information(
-            self, "Hoàn tất",
+        show_export_done(
+            self,
             f"Đã xuất {len(self._validated_rows)} dòng dữ liệu ({len(loi_rows)} dòng tô đỏ vì có lỗi) + "
-            f"{len(self._current_issues)} dòng báo lỗi/cảnh báo ra:\n{path}"
+            f"{len(self._current_issues)} dòng báo lỗi/cảnh báo ra:\n{path}",
+            path,
         )

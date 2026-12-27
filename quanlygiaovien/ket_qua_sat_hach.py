@@ -32,6 +32,7 @@ _COLUMNS = {
     "ho_ten": ["HO VA TEN", "HO TEN"],
     "ngay_sinh": ["NGAY SINH"],
     "gioi_tinh": ["GIOI TINH"],
+    "noi_cu_tru": ["NOI CU TRU", "DIA CHI", "NOI THUONG TRU"],
     "hang": ["HANG GPLX", "HANG"],
     "noi_dung": ["NOI DUNG SH", "NOI DUNG SAT HACH"],
     "lt_diem": ["SO DIEM DAT LY THUYET"],

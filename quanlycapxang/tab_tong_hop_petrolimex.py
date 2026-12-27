@@ -498,13 +498,4 @@ class TongHopPetrolimexTab(QWidget):
         except PermissionError:
             QMessageBox.warning(self, "Không lưu được", f"File đang mở trong Excel? Đóng file rồi thử lại:\n{path}")
             return
-        box = QMessageBox(QMessageBox.Information, "Đã xuất",
-                          f"Đã tạo file mới với {len(rows)} dòng:\n{path}", parent=self)
-        btn_file = box.addButton("Mở file", QMessageBox.AcceptRole)
-        btn_dir = box.addButton("Mở thư mục", QMessageBox.ActionRole)
-        box.addButton("Đóng", QMessageBox.RejectRole)
-        box.exec()
-        if box.clickedButton() is btn_file:
-            os.startfile(path)
-        elif box.clickedButton() is btn_dir:
-            os.startfile(os.path.dirname(path))
+        excel_export.show_export_done(self, f"Đã tạo file mới với {len(rows)} dòng:\n{path}", path, title="Đã xuất")

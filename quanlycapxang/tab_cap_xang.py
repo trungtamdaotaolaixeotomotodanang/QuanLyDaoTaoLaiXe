@@ -52,7 +52,7 @@ import attach_files
 import cap_xang_store
 from cap_xang_model import contrib_sub_tong, format_allowance_tooltip, tong_override
 from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
 from table_expand import add_expand_button
 from style import icon as _icon
 
@@ -1384,4 +1384,4 @@ class CapXangTab(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        QMessageBox.information(self, "Hoàn tất", f"Đã xuất {len(rows)} dòng ra:\n{path}\n\n{GHI_CHU_TO_DO}")
+        show_export_done(self, f"Đã xuất {len(rows)} dòng ra:\n{path}\n\n{GHI_CHU_TO_DO}", path)

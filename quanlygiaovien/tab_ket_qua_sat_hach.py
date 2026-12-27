@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
@@ -28,6 +29,9 @@ from PySide6.QtWidgets import (
 )
 
 import attach_files
+import sat_hach_export
+from export_done import show_export_done
+from sat_hach_export import SatHachExportDialog
 import ket_qua_sat_hach as kqsh
 import publish_data
 from excel_filter import TableFilter
@@ -159,8 +163,8 @@ class KetQuaSatHachTab(QWidget):
         row2.addWidget(self.btn_clear_col_filter)
         self.btn_export = QPushButton("Xuất Excel...")
         self.btn_export.setToolTip(
-            "Xuất các dòng đang hiển thị (theo bộ lọc ở trên và lọc cột ▼, đúng thứ "
-            "tự đang sắp xếp) ra file Excel."
+            "Chọn kỳ sát hạch + giáo viên rồi xuất theo mẫu tờ trình \"DS không đạt lần đầu - "
+            "GVHD\" (hoặc chọn xuất bảng đang hiển thị như cũ)."
         )
         self.btn_export.clicked.connect(self._on_export)
         row2.addWidget(self.btn_export)
@@ -489,6 +493,42 @@ class KetQuaSatHachTab(QWidget):
 
     # ---------------- xuất Excel ----------------
     def _on_export(self):
+        """Dialog chọn kỳ sát hạch + giáo viên -> xuất theo mẫu tờ trình "DS
+        không đạt lần đầu" (sat_hach_export), hoặc bảng đang hiển thị như cũ."""
+        parent = self.table.window()
+        if not self.records:
+            QMessageBox.information(parent, "Không có dữ liệu", "Chưa có kết quả sát hạch nào để xuất.")
+            return
+        dlg = SatHachExportDialog(self.records, getattr(self.model, "dsgv", {}),
+                                  self._ky_labels.get(self.cbo_ky.currentText()), parent)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        opts = dlg.options()
+        if opts["list_type"] == sat_hach_export.LIST_BANG:
+            self._export_visible()
+            return
+        ten = {sat_hach_export.LIST_LAN_DAU: "DS_KHONG_DAT_LAN_DAU",
+               sat_hach_export.LIST_KHONG_DAT: "DS_KHONG_DAT",
+               sat_hach_export.LIST_TAT_CA: "DS_KET_QUA"}[opts["list_type"]]
+        default_name = f"TRUONG_GTCC_{ten}_SH_NGAY_{opts['ngay_sh'].replace('/', '_')}_GVHD.xlsx"
+        path, _ = QFileDialog.getSaveFileName(parent, "Xuất danh sách sát hạch", default_name,
+                                              "Excel Files (*.xlsx)")
+        if not path:
+            return
+        try:
+            n, n_hinh = sat_hach_export.write_workbook(path, self.records, opts, getattr(self.model, "dsgv", {}))
+        except PermissionError:
+            QMessageBox.warning(parent, "Không lưu được", f"File đang mở trong Excel? Đóng file rồi thử lại:\n{path}")
+            return
+        except Exception as exc:
+            QMessageBox.warning(parent, "Không xuất được", str(exc))
+            return
+        text = f"Đã xuất {n} học viên (kỳ sát hạch {opts['ngay_sh']})"
+        if opts.get("sheet_hinh") and opts["list_type"] != sat_hach_export.LIST_TAT_CA:
+            text += f", sheet \"GVHD RỚT HÌNH\": {n_hinh} học viên"
+        show_export_done(parent, f"{text}:\n{path}", path)
+
+    def _export_visible(self):
         rows = self._visible_records()
         if not rows:
             QMessageBox.information(self.table.window(), "Không có dữ liệu", "Không có dòng nào đang hiển thị để xuất.")
@@ -510,4 +550,4 @@ class KetQuaSatHachTab(QWidget):
         except Exception as exc:
             QMessageBox.warning(self.table.window(), "Không xuất được", str(exc))
             return
-        QMessageBox.information(self.table.window(), "Hoàn tất", f"Đã xuất {len(rows)} dòng:\n{path}")
+        show_export_done(self.table.window(), f"Đã xuất {len(rows)} dòng:\n{path}", path)

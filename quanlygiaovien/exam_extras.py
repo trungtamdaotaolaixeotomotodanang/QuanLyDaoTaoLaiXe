@@ -543,4 +543,6 @@ class KyTotNghiepPanel(QWidget):
         except Exception as exc:
             QMessageBox.warning(self.window(), "Không xuất được", str(exc))
             return
-        QMessageBox.information(self.window(), "Hoàn tất", f"Đã xuất {len(rows)} học viên:\n{path}")
+        from export_done import show_export_done
+
+        show_export_done(self.window(), f"Đã xuất {len(rows)} học viên:\n{path}", path)

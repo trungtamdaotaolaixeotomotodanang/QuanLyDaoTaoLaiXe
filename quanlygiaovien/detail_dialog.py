@@ -3,6 +3,8 @@ và tab DANH SÁCH XE) - lọc nhanh theo mọi cột, chọn cột ẩn/hiện 
 từng loại danh sách) + xuất Excel đúng những dòng/cột đang hiện."""
 from openpyxl import Workbook
 from openpyxl.styles import PatternFill
+
+from export_done import show_export_done
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -136,4 +138,4 @@ def export_table_to_excel(parent, table, columns, highlight_col, default_name, s
     except Exception as exc:  # báo lỗi rõ ràng, không để app crash
         QMessageBox.critical(parent, "Lỗi", str(exc))
         return
-    QMessageBox.information(parent, "Hoàn tất", f"Đã xuất file:\n{path}")
+    show_export_done(parent, f"Đã xuất file:\n{path}", path)

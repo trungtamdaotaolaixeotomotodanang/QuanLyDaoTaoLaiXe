@@ -54,7 +54,7 @@ from PySide6.QtWidgets import (
 from table_expand import add_expand_button
 import attach_files
 from cap_xang_model import contrib_sub_tong, tong_override
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
 from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
 
 RESULT_COLUMNS = [
@@ -708,7 +708,7 @@ class DinhMucXangTab(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        QMessageBox.information(self, "Hoàn tất", f"Đã xuất {len(rows)} khóa ra:\n{path}\n\n{GHI_CHU_TO_DO}")
+        show_export_done(self, f"Đã xuất {len(rows)} khóa ra:\n{path}\n\n{GHI_CHU_TO_DO}", path)
 
 
 class _CanhBaoDialog(QDialog):

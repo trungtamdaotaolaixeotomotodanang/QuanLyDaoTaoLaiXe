@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 import attach_files
+from export_done import show_export_done
 import exam_extras
 import publish_data
 import report_export_dialog
@@ -651,9 +652,8 @@ class TraCuuTab(QWidget):
         if sheet_count == 0:
             QMessageBox.warning(self, "Không có dữ liệu", "Không có khóa/học viên nào trong phạm vi đã chọn.")
             return
-        QMessageBox.information(
-            self, "Hoàn tất",
-            f"Đã xuất báo cáo ({sheet_count} giáo viên, {so_bao_luu} học viên bảo lưu):\n{path}",
+        show_export_done(
+            self, f"Đã xuất báo cáo ({sheet_count} giáo viên, {so_bao_luu} học viên bảo lưu):\n{path}", path,
         )
 
     def _course_in_scope(self, course, opts):

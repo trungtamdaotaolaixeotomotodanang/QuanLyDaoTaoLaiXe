@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 import attach_files
 import cap_xang_store
 from excel_filter import RecordFilter
-from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path
+from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
 from table_expand import add_expand_button
 from style import icon as _icon
 from tab_cap_xang import _MAU_KHOA_HET_HAN, parse_so_luong
@@ -745,9 +745,10 @@ class TongHopCapXangTab(QWidget):
         except Exception as exc:
             QMessageBox.warning(self, "Không xuất được", str(exc))
             return
-        QMessageBox.information(
-            self, "Hoàn tất",
+        show_export_done(
+            self,
             f"Đã xuất {len(records)} dòng phiếu ra:\n{path}\n\nBộ lọc đã áp dụng: {self._filter_description()}\n\n{GHI_CHU_TO_DO}",
+            path,
         )
 
     def _chi_tiet_sort_note(self):
