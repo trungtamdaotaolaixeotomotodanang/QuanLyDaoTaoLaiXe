@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 import attach_files
+import timeline_views
 import tong_hop_petrolimex as th
 
 SO_KHOA_MOI_LAN = 3
@@ -248,14 +249,15 @@ class QuaTrinhCapXangTab(QWidget):
     def _hien_them(self):
         """Nạp thêm SO_KHOA_MOI_LAN khóa (cũ hơn các khóa đang hiện)."""
         end = min(len(self._units), self._shown + SO_KHOA_MOI_LAN)
-        for ma_khoa, rows in self._units[self._shown:end]:
-            self.content_layout.insertWidget(self.content_layout.count() - 1, self._khoa_box(ma_khoa, rows))
+        for i, (ma_khoa, rows) in enumerate(self._units[self._shown:end], start=self._shown):
+            box = self._khoa_box(ma_khoa, rows, so_do=(i == 0))
+            self.content_layout.insertWidget(self.content_layout.count() - 1, box)
         self._shown = end
         con = len(self._units) - self._shown
         self.btn_them.setVisible(con > 0)
         self.btn_them.setText(f"Hiển thị thêm {min(con, SO_KHOA_MOI_LAN)} khóa cũ hơn (còn {con} khóa)")
 
-    def _khoa_box(self, ma_khoa, rows):
+    def _khoa_box(self, ma_khoa, rows, so_do=False):
         c = self._courses.get(ma_khoa, {})
         ma = ", ".join(ma_khoa.split())  # khóa gộp: nhiều mã cách nhau xuống dòng
         box = QGroupBox(f"{c.get('lop', '')}  -  {ma}  -  {c.get('tu_ngay', '')} → {c.get('den_ngay', '')}"
@@ -266,7 +268,19 @@ class QuaTrinhCapXangTab(QWidget):
         v = QVBoxLayout(box)
         for r in sorted(rows, key=lambda r: (r["so_tu_dong"], r["xe"])):
             v.addWidget(self._xe_summary(r))
-            v.addWidget(self._xe_table(r))
+            if so_do:
+                # Tạm thời: khóa đầu tiên hiện đủ 5 kiểu sơ đồ để người dùng chọn.
+                tu, den = th._to_date(c.get("tu_ngay")), th._to_date(c.get("den_ngay"))
+                for ten, mo_ta, cls in timeline_views.STYLES:
+                    sub = QGroupBox(ten)
+                    sv = QVBoxLayout(sub)
+                    note = QLabel(mo_ta)
+                    note.setStyleSheet("color: gray; font-weight: normal;")
+                    sv.addWidget(note)
+                    sv.addWidget(cls(r["events"], r["tong"], tu, den))
+                    v.addWidget(sub)
+            else:
+                v.addWidget(self._xe_table(r))
         return box
 
     def _xe_summary(self, r):
