@@ -53,7 +53,7 @@ from PySide6.QtWidgets import (
 
 from table_expand import add_expand_button
 import attach_files
-from cap_xang_model import contrib_sub_tong, tong_override
+from cap_xang_model import contrib_sub_tong, dieu_chinh_text, tong_override
 from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
 from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
 
@@ -614,8 +614,12 @@ class DinhMucXangTab(QWidget):
             )
             return (
                 f"{c['giao_vien']} ({c.get('ca') or '?'}): {_fmt_so(c['dinh_muc'])} lít/HV{sua} × "
-                f"{c['so_hoc_vien']} HV = {_fmt_so(contrib_sub_tong(c))} lít"
+                f"{c['so_hoc_vien']} HV = {_fmt_so(contrib_sub_tong(c, dieu_chinh=False))} lít"
             )
+
+        def _dong_dieu_chinh(c):
+            return (f" <b>{dieu_chinh_text(c['dieu_chinh'], c.get('dieu_chinh_ghi_chu', ''))}</b>"
+                    if c.get("dieu_chinh") else "")
 
         if r["tong"] is None:
             thieu_ai = ", ".join(c["giao_vien"] or "?" for c in contribs if contrib_sub_tong(c) is None)
@@ -626,7 +630,7 @@ class DinhMucXangTab(QWidget):
         elif len(contribs) == 1:
             c = contribs[0]
             if tong_override(c) is not None:
-                can_cu = f"{_dong_contrib(c)} cho khóa {r['ma_khoa']} - xe {r['xe']}."
+                can_cu = f"{_dong_contrib(c)}{_dong_dieu_chinh(c)} cho khóa {r['ma_khoa']} - xe {r['xe']}."
             else:
                 theo = {
                     "sua_tay": f"đã SỬA TAY cho riêng khóa này - gốc {_fmt_so(c.get('dinh_muc_goc'))} lít/HV",
@@ -635,10 +639,12 @@ class DinhMucXangTab(QWidget):
                 can_cu = (
                     f"Định mức <b>{_fmt_so(c['dinh_muc'])} lít/học viên</b> ({theo}) "
                     f"× <b>{c['so_hoc_vien']} học viên</b> tính xăng (không tính học viên \"Bảo lưu\") "
-                    f"= tổng định mức <b>{_fmt_so(r['tong'])} lít</b> cho khóa {r['ma_khoa']} - xe {r['xe']}."
+                    + (f"= {_fmt_so(contrib_sub_tong(c, dieu_chinh=False))} lít, điều chỉnh{_dong_dieu_chinh(c)} "
+                       if c.get("dieu_chinh") else "")
+                    + f"= tổng định mức <b>{_fmt_so(r['tong'])} lít</b> cho khóa {r['ma_khoa']} - xe {r['xe']}."
                 )
         else:
-            dong = "".join(f"<li>{_dong_contrib(c)}</li>" for c in contribs)
+            dong = "".join(f"<li>{_dong_contrib(c)}{_dong_dieu_chinh(c)}</li>" for c in contribs)
             can_cu = (
                 f"Xe {r['xe']} của khóa {r['ma_khoa']} dùng chung bởi <b>{len(contribs)} ca</b> "
                 f"(đã cấp tính chung cho cả xe nên định mức cũng phải cộng dồn đủ các ca, không chỉ "

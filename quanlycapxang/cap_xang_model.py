@@ -36,18 +36,43 @@ def tong_override(c):
     return ov.get("tong_lit")
 
 
-def contrib_sub_tong(c):
+def contrib_sub_tong(c, dieu_chinh=True):
     """Lít của riêng 1 ca/giáo viên đóng góp vào tổng định mức xe đó - dùng
     tổng SỬA TAY cố định nếu có, không thì dinh_muc x so_hoc_vien (dinh_muc
     đã là số sửa tay theo khóa nếu có - xem _allowance_breakdown) - None nếu
-    chưa có định mức nào."""
+    chưa có định mức nào. dieu_chinh=True: cộng thêm điều chỉnh +/- lít (cột
+    "Điều chỉnh" tab KHÓA HỌC, vd "+5 dư của khóa trước")."""
     tong = tong_override(c)
-    if tong is not None:
-        return tong
-    return c["dinh_muc"] * c["so_hoc_vien"] if c["dinh_muc"] is not None else None
+    if tong is None:
+        if c["dinh_muc"] is None:
+            return None
+        tong = c["dinh_muc"] * c["so_hoc_vien"]
+    if dieu_chinh:
+        tong += c.get("dieu_chinh") or 0
+    return tong
+
+
+def dieu_chinh_text(lit, ghi_chu=""):
+    """'+5 lít (dư của khóa trước)' - '' nếu không điều chỉnh."""
+    if not lit:
+        return ""
+    return f"{lit:+g} lít" + (f" ({ghi_chu})" if ghi_chu else "")
 
 
 def format_allowance_tooltip(info):
+    text = _format_allowance_tooltip(info)
+    dc = [
+        (f"{c['giao_vien']} ({c['ca'] or '?'}): " if len(info["contribs"]) > 1 else "")
+        + dieu_chinh_text(c.get("dieu_chinh"), c.get("dieu_chinh_ghi_chu", ""))
+        for c in info["contribs"] if c.get("dieu_chinh")
+    ]
+    if dc:
+        text += (" Đã tính điều chỉnh: " + "; ".join(dc)
+                 + f" -> tổng định mức {_fmt_g(info['tong'])} lít.")
+    return text
+
+
+def _format_allowance_tooltip(info):
     """Giải thích ngắn (1 dòng) cách tính "Tổng định mức" của 1 (mã khóa, xe)
     - xem CapXangModel._allowance_breakdown - dùng cho tooltip cột "Còn lại"
     ở tab CẤP XĂNG. Bản giải thích đầy đủ hơn (HTML, nhiều dòng) để hiện
@@ -68,14 +93,14 @@ def format_allowance_tooltip(info):
             )
         sua = " (sửa tay cho khóa này)" if c.get("matched_by") == "sua_tay" else ""
         return (
-            f"Định mức {_fmt_g(c['dinh_muc'])} lít/HV{sua} x {c['so_hoc_vien']} HV = {_fmt_g(info['tong'])} lít; "
+            f"Định mức {_fmt_g(c['dinh_muc'])} lít/HV{sua} x {c['so_hoc_vien']} HV = {_fmt_g(contrib_sub_tong(c, dieu_chinh=False))} lít; "
             f"đã cấp {_fmt_g(info['da_cap'])} lít."
         )
     chi_tiet = "; ".join(
         (f"{c['giao_vien']} ({c['ca'] or '?'}): {_fmt_g(tong_override(c))} lít (đã sửa tay)"
          if tong_override(c) is not None else
          f"{c['giao_vien']} ({c['ca'] or '?'}): {_fmt_g(c['dinh_muc'])} lít/HV x {c['so_hoc_vien']} HV = "
-         f"{_fmt_g(contrib_sub_tong(c))} lít")
+         f"{_fmt_g(contrib_sub_tong(c, dieu_chinh=False))} lít")
         for c in contribs
     )
     return (
@@ -415,8 +440,12 @@ class CapXangModel:
         """Thay "so_hoc_vien" của từng nhóm (khóa, xe, giáo viên, ca) bằng số
         SỬA TAY nếu có (dinh_muc_override_store - tab KHÓA HỌC). Số gốc giữ ở
         "so_hoc_vien_goc"; nhóm đã sửa có "so_hoc_vien_sua_tay" = True. Gọi
-        lại được nhiều lần (luôn tính lại từ số gốc)."""
-        so_hv = dinh_muc_override_store.load()["so_hoc_vien"]
+        lại được nhiều lần (luôn tính lại từ số gốc).
+        Đồng thời gắn điều chỉnh +/- lít (cột "Điều chỉnh" tab KHÓA HỌC) vào
+        g["dieu_chinh_lit"] / g["dieu_chinh_ghi_chu"]."""
+        store = dinh_muc_override_store.load()
+        so_hv = store["so_hoc_vien"]
+        dieu_chinh = store["dieu_chinh"]
         for c in self.courses:
             for g in c.get("groups", []):
                 goc = g.setdefault("so_hoc_vien_goc", g.get("so_hoc_vien", 0) or 0)
@@ -425,6 +454,11 @@ class CapXangModel:
                 ) if so_hv else None
                 g["so_hoc_vien"] = ov["so_hoc_vien"] if ov else goc
                 g["so_hoc_vien_sua_tay"] = bool(ov)
+                dc = dinh_muc_override_store.find_dieu_chinh(
+                    dieu_chinh, c.get("ma_khoa", ""), g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", "")
+                ) if dieu_chinh else None
+                g["dieu_chinh_lit"] = (dc or {}).get("lit") or 0.0
+                g["dieu_chinh_ghi_chu"] = (dc or {}).get("ghi_chu", "")
 
     def set_so_hoc_vien_override(self, ma_khoa, xe, giao_vien, ca, so_hoc_vien):
         dinh_muc_override_store.set_so_hoc_vien(ma_khoa, xe, giao_vien, ca, so_hoc_vien)
@@ -432,6 +466,15 @@ class CapXangModel:
 
     def clear_so_hoc_vien_override(self, ma_khoa, xe, giao_vien, ca):
         dinh_muc_override_store.clear_so_hoc_vien(ma_khoa, xe, giao_vien, ca)
+        self.apply_so_hoc_vien_overrides()
+
+    def set_dieu_chinh(self, ma_khoa, xe, giao_vien, ca, lit, ghi_chu=""):
+        """Điều chỉnh +/- lít (kèm lý do) cộng vào tổng định mức của riêng
+        (khóa, xe, giáo viên, ca) - lit = 0 là bỏ điều chỉnh."""
+        if lit:
+            dinh_muc_override_store.set_dieu_chinh(ma_khoa, xe, giao_vien, ca, lit, ghi_chu)
+        else:
+            dinh_muc_override_store.clear_dieu_chinh(ma_khoa, xe, giao_vien, ca)
         self.apply_so_hoc_vien_overrides()
 
     def group_dinh_muc(self, course, group, overrides=None):
@@ -517,6 +560,8 @@ class CapXangModel:
                     "so_hoc_vien": g.get("so_hoc_vien", 0),
                     "dinh_muc": dinh_muc, "dinh_muc_goc": dinh_muc_goc,
                     "matched_by": matched_by, "override": override,
+                    "dieu_chinh": g.get("dieu_chinh_lit") or 0.0,
+                    "dieu_chinh_ghi_chu": g.get("dieu_chinh_ghi_chu", ""),
                 })
             for xe, contribs in by_xe.items():
                 tong_goc = (

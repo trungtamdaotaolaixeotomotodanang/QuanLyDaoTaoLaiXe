@@ -50,7 +50,7 @@ from PySide6.QtWidgets import (
 
 import attach_files
 import cap_xang_store
-from cap_xang_model import contrib_sub_tong, format_allowance_tooltip, tong_override
+from cap_xang_model import contrib_sub_tong, dieu_chinh_text, format_allowance_tooltip, tong_override
 from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
 from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
 from table_expand import add_expand_button
@@ -1014,6 +1014,12 @@ class CapXangTab(QWidget):
             notes.append(note)
         elif tong is None:
             notes.append("Chưa có định mức (lít/học viên) cho xe/giáo viên này.")
+        dc = [c for c in (allowance or {}).get("contribs", []) if c.get("dieu_chinh")]
+        if dc:
+            notes.append("Đã tính điều chỉnh: " + "; ".join(
+                (f"{c['giao_vien']}: " if len(allowance["contribs"]) > 1 else "")
+                + dieu_chinh_text(c["dieu_chinh"], c.get("dieu_chinh_ghi_chu", ""))
+                for c in dc) + ".")
         if con_lai is not None and con_lai < 0:
             notes.append(f"⚠ ĐÃ CẤP VƯỢT ĐỊNH MỨC {_fmt_so(-con_lai)} lít.")
         self.lbl_dinh_muc_note.setText(" ".join(notes))
@@ -1032,7 +1038,8 @@ class CapXangTab(QWidget):
         allowance = self._current_allowance or {}
         contrib = self.model.contrib_for(allowance, a["giao_vien"]) or {}
         override = contrib.get("override") or {}
-        current_tong = contrib_sub_tong(contrib) if contrib else None
+        # Không tính điều chỉnh +/- (tab KHÓA HỌC) - nó vẫn được cộng thêm sau.
+        current_tong = contrib_sub_tong(contrib, dieu_chinh=False) if contrib else None
 
         dialog = QDialog(self)
         dialog.setWindowTitle("Sửa định mức")

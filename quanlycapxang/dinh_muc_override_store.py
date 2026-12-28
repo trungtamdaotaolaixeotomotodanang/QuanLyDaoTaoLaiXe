@@ -21,6 +21,11 @@ Ngoài ra "so_hoc_vien": SỐ HỌC VIÊN sửa tay theo (khóa, xe, giáo viên
 số HV không xóa định mức đã sửa và ngược lại) - bấm đúp ô "Số HV" ở tab
 KHÓA HỌC. CapXangModel áp số này thay số HV đọc từ cap_xang_data.json.
 
+Và "dieu_chinh": ĐIỀU CHỈNH +/- số lít kèm lý do theo (khóa, xe, giáo viên,
+ca) - vd "+5 dư của khóa trước" - cột "Điều chỉnh" tab KHÓA HỌC. Số lít này
+CỘNG THÊM vào tổng định mức của phần đó (sau định mức/HV x số HV hoặc tổng
+sửa tay), độc lập với các kiểu sửa tay khác.
+
 Nằm trong shared_data/ (main.py tự đồng bộ qua git_sync.py) giống phieu_cap_xang.json/dinh_muc_xang.json, để máy khác cũng thấy
 đúng định mức đã sửa tay."""
 import json
@@ -48,10 +53,11 @@ def _key(ma_khoa, xe, giao_vien, ca=""):
 
 def load():
     if not STORE_FILE.exists():
-        return {"overrides": {}, "so_hoc_vien": {}}
+        return {"overrides": {}, "so_hoc_vien": {}, "dieu_chinh": {}}
     data = json.loads(STORE_FILE.read_text(encoding="utf-8"))
     data.setdefault("overrides", {})
     data.setdefault("so_hoc_vien", {})
+    data.setdefault("dieu_chinh", {})
     return data
 
 
@@ -129,4 +135,30 @@ def clear_so_hoc_vien(ma_khoa, xe, giao_vien, ca=""):
     data = load()
     data["so_hoc_vien"].pop(_key(ma_khoa, xe, giao_vien, ca), None)
     data["so_hoc_vien"].pop(_key(ma_khoa, xe, giao_vien), None)
+    _save(data)
+
+
+# ---------------- điều chỉnh +/- lít (kèm lý do) ----------------
+def find_dieu_chinh(dieu_chinh, ma_khoa, xe, giao_vien, ca=""):
+    """Tra điều chỉnh trong load()["dieu_chinh"] -> {"lit", "ghi_chu", ...}
+    hoặc None. Ưu tiên mục riêng ca đó, không có thì mục chung."""
+    return (dieu_chinh.get(_key(ma_khoa, xe, giao_vien, ca))
+            or dieu_chinh.get(_key(ma_khoa, xe, giao_vien)))
+
+
+def set_dieu_chinh(ma_khoa, xe, giao_vien, ca, lit, ghi_chu=""):
+    data = load()
+    data["dieu_chinh"].pop(_key(ma_khoa, xe, giao_vien), None)
+    data["dieu_chinh"][_key(ma_khoa, xe, giao_vien, ca)] = {
+        "ma_khoa": ma_khoa, "xe": xe, "giao_vien": giao_vien, "ca": ca or "",
+        "lit": float(lit), "ghi_chu": (ghi_chu or "").strip(),
+        "updated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
+    }
+    _save(data)
+
+
+def clear_dieu_chinh(ma_khoa, xe, giao_vien, ca=""):
+    data = load()
+    data["dieu_chinh"].pop(_key(ma_khoa, xe, giao_vien, ca), None)
+    data["dieu_chinh"].pop(_key(ma_khoa, xe, giao_vien), None)
     _save(data)

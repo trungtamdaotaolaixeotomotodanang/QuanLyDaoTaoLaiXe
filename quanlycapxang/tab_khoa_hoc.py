@@ -2,11 +2,14 @@
 quản lý giáo viên - nguồn khóa học DUY NHẤT, app này không thêm/xóa khóa).
 Bảng chi tiết khóa: bấm đúp ô "Số HV" hoặc "Định mức (lít/HV)" để SỬA TAY
 riêng cho (khóa, xe, giáo viên, ca) đó (dinh_muc_override_store) - để trống
-là quay về số gốc. Mọi tab khác tính theo số đã sửa."""
+là quay về số gốc. Mọi tab khác tính theo số đã sửa.
+Cột "Điều chỉnh": bấm đúp gõ +/- số lít rồi lý do (vd "+5 dư của khóa
+trước") - số lít đó cộng/trừ vào "Tổng định mức" (mọi tab)."""
+import re
 from datetime import datetime
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -20,6 +23,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QScrollArea,
     QSplitter,
+    QStyledItemDelegate,
     QTableWidget,
     QVBoxLayout,
     QWidget,
@@ -33,8 +37,75 @@ from excel_filter import SortItem as _SortItem
 from excel_filter import TableFilter, num_sort_key
 
 LIST_COLUMNS = ["Mã khóa", "Lớp", "Từ ngày", "Đến ngày", "Trạng thái", "Số xe", "Số HV"]
-GROUP_COLUMNS = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)", "Tổng định mức (lít)"]
-_COL_GV, _COL_XE, _COL_CA, _COL_HV, _COL_DM, _COL_TONG = range(6)
+GROUP_COLUMNS = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)",
+                 "Điều chỉnh (+/- lít, lý do)", "Tổng định mức (lít)"]
+_COL_GV, _COL_XE, _COL_CA, _COL_HV, _COL_DM, _COL_DC, _COL_TONG = range(7)
+
+# Chữ hướng dẫn hiện mờ trong ô "Điều chỉnh" còn trống + trong ô gõ.
+_HUONG_DAN_DC = "Bấm đúp, gõ vd: +5 dư của khóa trước / -10 xe hư"
+_DC_RE = re.compile(
+    r"^\s*([+-])?\s*(\d+(?:[.,]\d+)?)\s*(?:lít|lit|l(?![a-zà-ỹ]))?\s*[-:–,.]?\s*(.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def parse_dieu_chinh(text):
+    """'+5 dư của khóa trước' -> (5.0, 'dư của khóa trước'); '-10 lít xe hư'
+    -> (-10.0, 'xe hư'); '' -> (0.0, ''); không bắt đầu bằng số -> None."""
+    text = (text or "").strip()
+    if not text:
+        return 0.0, ""
+    m = _DC_RE.match(text)
+    if not m:
+        return None
+    lit = float(m.group(2).replace(",", "."))
+    if m.group(1) == "-":
+        lit = -lit
+    return lit, m.group(3).strip()
+
+
+def _dc_hien_thi(lit, ghi_chu):
+    return f"{lit:+g}" + (f" {ghi_chu}" if ghi_chu else "") if lit else ""
+
+
+class _DieuChinhDelegate(QStyledItemDelegate):
+    """Ô "Điều chỉnh": trống thì vẽ chữ hướng dẫn mờ; bấm đúp mở ô gõ có
+    placeholder hướng dẫn. Nội dung KHÔNG ghi thẳng vào bảng - giao cho
+    tab lưu (kiểm tra hợp lệ, lưu file, vẽ lại)."""
+
+    def __init__(self, on_commit, parent=None):
+        super().__init__(parent)
+        self._on_commit = on_commit
+
+    def paint(self, painter, option, index):
+        super().paint(painter, option, index)
+        if index.data():
+            return
+        painter.save()
+        font = QFont(option.font)
+        font.setItalic(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#9aa0a6"))
+        painter.drawText(option.rect.adjusted(4, 0, -4, 0), Qt.AlignVCenter | Qt.AlignLeft, _HUONG_DAN_DC)
+        painter.restore()
+
+    def createEditor(self, parent, option, index):
+        editor = QLineEdit(parent)
+        editor.setPlaceholderText(_HUONG_DAN_DC)
+        editor.setToolTip(
+            "Gõ +/- số lít trước rồi lý do. Vd: +5 dư của khóa trước, -10 xe hư cấp bớt.\n"
+            "Số lít này được cộng/trừ vào Tổng định mức. Xóa trống = bỏ điều chỉnh.\n"
+            "Enter để lưu, Esc để hủy."
+        )
+        return editor
+
+    def setEditorData(self, editor, index):
+        editor.setText(index.data() or "")
+
+    def setModelData(self, editor, model, index):
+        row, text = index.row(), editor.text()
+        # Lưu sau khi Qt đóng xong ô gõ (bảng sẽ bị đổ lại).
+        QTimer.singleShot(0, lambda: self._on_commit(row, text))
 
 _MAU_SUA_TAY = QColor("#fff3b0")  # ô số đã sửa tay
 
@@ -150,6 +221,10 @@ class KhoaHocTab(QWidget):
         # định trước đây làm tiêu đề "Số HV"/"Định mức" bị nút ▼ đè lên.
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(_COL_GV, QHeaderView.Stretch)
+        # Cột điều chỉnh đủ rộng cho chữ hướng dẫn, người dùng kéo rộng thêm được.
+        header.setSectionResizeMode(_COL_DC, QHeaderView.Interactive)
+        self.tbl_groups.setColumnWidth(_COL_DC, 380)
+        self.tbl_groups.setItemDelegateForColumn(_COL_DC, _DieuChinhDelegate(self._luu_dieu_chinh, self.tbl_groups))
         self.tbl_groups.cellDoubleClicked.connect(self._on_group_double_clicked)
         v.addWidget(self.tbl_groups, 1)
         add_expand_button(self.tbl_groups, "Giáo viên / xe của khóa")
@@ -258,7 +333,8 @@ class KhoaHocTab(QWidget):
         self.lbl_info.setText(
             f"Từ {course.get('tu_ngay', '?')} đến {course.get('den_ngay', '?')} - "
             f"{self.model.status_of(course)}. Bấm đúp ô Số HV hoặc Định mức để sửa riêng cho "
-            "khóa này (để trống = về số gốc); ô tô vàng là số đã sửa tay."
+            "khóa này (để trống = về số gốc); bấm đúp ô Điều chỉnh để cộng/trừ lít vào tổng "
+            "định mức (vd \"+5 dư của khóa trước\"); ô tô vàng là số đã sửa tay."
         )
         tong_hv = 0
         tong_lit = 0.0
@@ -270,7 +346,10 @@ class KhoaHocTab(QWidget):
             hv = g.get("so_hoc_vien", 0) or 0
             dm, dm_goc, ov = self.model.group_dinh_muc(course, g, overrides)
             tong_co_dinh = (ov or {}).get("tong_lit")  # tổng sửa tay ở tab CẤP XĂNG
-            tong = tong_co_dinh if tong_co_dinh is not None else (hv * dm if dm is not None else None)
+            tong_chua_dc = tong_co_dinh if tong_co_dinh is not None else (hv * dm if dm is not None else None)
+            dc_lit = g.get("dieu_chinh_lit") or 0.0
+            dc_ghi_chu = g.get("dieu_chinh_ghi_chu", "")
+            tong = tong_chua_dc + dc_lit if tong_chua_dc is not None else None
             tong_hv += hv
             if tong is not None:
                 tong_lit += tong
@@ -279,6 +358,7 @@ class KhoaHocTab(QWidget):
             values = [
                 (g.get("giao_vien", ""), None), (g.get("xe", ""), None), (g.get("ca", ""), None),
                 (str(hv), float(hv)), (_fmt_so(dm), num_sort_key(dm)),
+                (_dc_hien_thi(dc_lit, dc_ghi_chu), dc_lit),
                 (_fmt_so(tong), num_sort_key(tong)),
             ]
             for col, (text, key) in enumerate(values):
@@ -293,9 +373,22 @@ class KhoaHocTab(QWidget):
                 elif col == _COL_DM and ov and ov.get("dinh_muc") is not None:
                     item.setBackground(_MAU_SUA_TAY)
                     item.setToolTip(f"Đã sửa tay - định mức gốc: {_fmt_so(dm_goc) or 'chưa có'} lít/HV")
-                elif col == _COL_TONG and tong_co_dinh is not None:
+                elif col == _COL_DC:
+                    if dc_lit:
+                        item.setBackground(_MAU_SUA_TAY)
+                    item.setToolTip(
+                        "Bấm đúp để gõ +/- số lít rồi lý do, vd: +5 dư của khóa trước, -10 xe hư.\n"
+                        "Số lít được cộng/trừ vào Tổng định mức. Xóa trống = bỏ điều chỉnh."
+                    )
+                elif col == _COL_TONG and (tong_co_dinh is not None or dc_lit):
                     item.setBackground(_MAU_SUA_TAY)
-                    item.setToolTip("Tổng số lít sửa tay cố định (nút \"Sửa định mức...\" tab CẤP XĂNG)")
+                    goc = ("Tổng số lít sửa tay cố định (nút \"Sửa định mức...\" tab CẤP XĂNG)"
+                           if tong_co_dinh is not None else f"{hv} HV × {_fmt_so(dm)} lít/HV")
+                    if dc_lit and tong_chua_dc is not None:
+                        goc += f" = {_fmt_so(tong_chua_dc)} lít, điều chỉnh {dc_lit:+g} lít"
+                        goc += f" ({dc_ghi_chu})" if dc_ghi_chu else ""
+                        goc += f" = {_fmt_so(tong)} lít"
+                    item.setToolTip(goc)
                 elif col in (_COL_HV, _COL_DM):
                     item.setToolTip("Bấm đúp để sửa riêng cho khóa này")
                 self.tbl_groups.setItem(r, col, item)
@@ -309,6 +402,11 @@ class KhoaHocTab(QWidget):
 
     # ---------------- sửa tay số HV / định mức ----------------
     def _on_group_double_clicked(self, row, col):
+        if col == _COL_DC:
+            item = self.tbl_groups.item(row, col)
+            if item is not None:
+                self.tbl_groups.editItem(item)
+            return
         if col not in (_COL_HV, _COL_DM):
             return
         head = self.tbl_groups.item(row, 0)
@@ -327,6 +425,32 @@ class KhoaHocTab(QWidget):
             # Vẽ lại sau khi Qt xử lý xong sự kiện bấm đúp (bảng bị đổ lại).
             QTimer.singleShot(0, self._render_list)
             self.du_lieu_da_doi.emit()
+
+    def _luu_dieu_chinh(self, row, text):
+        head = self.tbl_groups.item(row, 0)
+        ref = head.data(Qt.UserRole) if head else None
+        course = self._course_by_code(ref[0]) if ref else None
+        if course is None:
+            return
+        g = course["groups"][ref[1]]
+        kq = parse_dieu_chinh(text)
+        if kq is None:
+            QMessageBox.warning(
+                self, "Điều chỉnh không hợp lệ",
+                f"'{text.strip()}' chưa đúng dạng.\n\nGõ +/- số lít TRƯỚC rồi mới tới lý do, vd:\n"
+                "  +5 dư của khóa trước\n  -10 xe hư cấp bớt",
+            )
+            return
+        lit, ghi_chu = kq
+        if lit == (g.get("dieu_chinh_lit") or 0.0) and ghi_chu == g.get("dieu_chinh_ghi_chu", ""):
+            return
+        if not lit and ghi_chu:
+            QMessageBox.warning(self, "Điều chỉnh không hợp lệ", "Số lít điều chỉnh phải khác 0.")
+            return
+        self.model.set_dieu_chinh(course["ma_khoa"], g.get("xe", ""), g.get("giao_vien", ""),
+                                  g.get("ca", ""), lit, ghi_chu)
+        self._render_list()
+        self.du_lieu_da_doi.emit()
 
     def _ask_number(self, title, label, current):
         text, ok = QInputDialog.getText(self, title, label, QLineEdit.Normal, current)

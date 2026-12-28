@@ -343,12 +343,13 @@ def build(model, petro_rows, tu=None, den=None):
             hv = g.get("so_hoc_vien", 0) or 0
             dm, _goc, ov = model.group_dinh_muc(c, g, overrides)
             row["so_hoc_vien"] += hv
-            row["sua_tay"] |= bool(ov) or bool(g.get("so_hoc_vien_sua_tay"))
+            dieu_chinh = g.get("dieu_chinh_lit") or 0.0  # cột "Điều chỉnh" tab KHÓA HỌC
+            row["sua_tay"] |= bool(ov) or bool(g.get("so_hoc_vien_sua_tay")) or bool(dieu_chinh)
             tong_co_dinh = (ov or {}).get("tong_lit")
             if tong_co_dinh is not None:
-                row["tong"] += tong_co_dinh
+                row["tong"] += tong_co_dinh + dieu_chinh
             elif dm is not None:
-                row["tong"] += dm * hv
+                row["tong"] += dm * hv + dieu_chinh
             else:
                 row["thieu_dinh_muc"] = True
             if dm is not None and dm not in row["dinh_muc"]:
