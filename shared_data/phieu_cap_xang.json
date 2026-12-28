@@ -3614,6 +3614,21 @@
       "so_phieu_count": 1,
       "ghi_chu": "Nhập từ sổ Excel chị Phương (CẤP NL T10); xe số tự động dùng chung cả khóa, chưa có trong phân công; sổ ghi khóa: Cấp cho xe số TĐ (BK0826)",
       "phan_loai_so": ""
+    },
+    {
+      "id": "7c27d844fd224c3e9a2d4d9f5749a16e",
+      "giao_vien": "Hồ Duy Dũng",
+      "ma_khoa": "48002K262052",
+      "lop": "C1K0926",
+      "xe": "43C16443",
+      "ngay_cap": "28/12/2026",
+      "so_phieu": "89,90,91,92,93,94,95,96,97,98,99,100",
+      "mat_hang": "Dầu 0.05S",
+      "so_luong": 600.0,
+      "so_luong_text": "12x50",
+      "so_phieu_count": 12,
+      "ghi_chu": "",
+      "phan_loai_so": "50 lít"
     }
   ]
 }
