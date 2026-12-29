@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T09:05:40",
+  "generated_at": "2026-12-29T09:18:25",
   "teachers": [
     "Bùi Kiến Quốc",
     "Bùi Ngọc Triều",
@@ -2683,6 +2683,68 @@
           "xe": "43C15870",
           "ca": "Ca 2",
           "so_hoc_vien": 4
+        }
+      ]
+    },
+    {
+      "ma_khoa": "48002K26C1002",
+      "lop": "C1K0326",
+      "tu_ngay": "",
+      "den_ngay": "",
+      "groups": [
+        {
+          "giao_vien": "Lê Bá Kiệt",
+          "xe": "43C15844",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Giao Thanh Tùng",
+          "xe": "43C15844",
+          "ca": "Ca 2",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Nguyễn Văn Cường",
+          "xe": "43B25295",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Đặng Hoàng Phương",
+          "xe": "43B25295",
+          "ca": "Ca 1",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Phạm Tấn Thịnh",
+          "xe": "43C15886",
+          "ca": "Ca 1",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Lương Văn Quang",
+          "xe": "43C15886",
+          "ca": "Ca 2",
+          "so_hoc_vien": 5
+        },
+        {
+          "giao_vien": "Lê Ngọc Hòa",
+          "xe": "43C16558",
+          "ca": "Ca 1",
+          "so_hoc_vien": 6
+        },
+        {
+          "giao_vien": "Hồ Duy Dũng",
+          "xe": "43C16443",
+          "ca": "Ca 1",
+          "so_hoc_vien": 4
+        },
+        {
+          "giao_vien": "Hồ Duy Dũng",
+          "xe": "43C16443",
+          "ca": "Ca 2",
+          "so_hoc_vien": 3
         }
       ]
     },
