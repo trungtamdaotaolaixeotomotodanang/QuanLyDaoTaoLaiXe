@@ -1,3 +1,14 @@
 {
-  "overrides": {}
+  "overrides": {
+    "48002K262057||43A29325||NGUYỄN HỮU BIN": {
+      "ma_khoa": "48002K262057",
+      "xe": "43A29325",
+      "giao_vien": "Nguyễn Hữu Bin",
+      "ca": "",
+      "dinh_muc": 112.0,
+      "ghi_chu": "",
+      "updated_at": "29/12/2026 14:32"
+    }
+  },
+  "so_hoc_vien": {}
 }
