@@ -1,14 +1,16 @@
-"""File sổ cấp xăng CHÍNH - từ nay app chỉ đọc và ghi đúng 1 file này:
+"""File sổ cấp xăng CHÍNH - app chỉ đọc và ghi đúng 1 file này. Mặc định:
 DuLieuGTCC\\Cấp Xăng\\Re_ Cấp nhiên liệu cho xe tập lái Phương thực hiện và
 tổng hợp.xlsx (thư mục DuLieuGTCC là git repo dữ liệu chung, xem data_repo).
+Người dùng đổi được sang file khác ở tab ĐIỀN FILE (set_main_file, nhớ riêng
+từng máy) - file đó phải có đủ 3 sheet đúng tên, đúng cột (kiem_tra_file).
 
 3 sheet app quản lý:
 - PETROLIMEX (sheet 1): hóa đơn đổ tại cây xăng. App thêm hóa đơn mới từ
   file bảng kê Petrolimex (bỏ hóa đơn đã có theo "Mã tra cứu") và ghi 3 cột
   GV quản lý / Khóa / Số phiếu + cột "Ghi chú (app)" (xem ghi_petrolimex).
   KHÔNG đụng các cột gốc của hóa đơn.
-- NLDACAP (sheet 2): sổ phiếu đã cấp - app ghi đè toàn bộ từ phiếu trong app
-  (cap_xang_store), xem ghi_nldacap.
+- NLDACAP (sheet 2): sổ phiếu đã cấp - sửa/thêm từng dòng (ghi_sua_nldacap),
+  hoặc ghi đè toàn bộ từ phiếu trong app (cap_xang_store, ghi_nldacap).
 - TONGHOP (sheet 3): tổng hợp theo khóa/xe/giáo viên - app ghi đè từ
   tong_hop_petrolimex.build(), xem ghi_tonghop. "Còn lại" = Tổng - Đổ tại
   cây xăng.
@@ -17,8 +19,10 @@ Mỗi lần ghi: báo lỗi nếu file đang mở trong Excel (không ghi đư�
 bản cũ vào quanlycapxang/sao_luu_so_cap_xang/ trước, rồi ghi ra file tạm và
 thay file thật (không bao giờ để lại file ghi dở)."""
 import os
+import glob
 import re
 import shutil
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -46,11 +50,55 @@ class SoCapXangError(Exception):
 
 
 # ---------------------------------------------------------------- đường dẫn
-def main_file():
-    """Đường dẫn file sổ chính (có thể chưa tồn tại) - None nếu máy này không
-    có thư mục DuLieuGTCC."""
+SETTINGS_NAME = "QuanLyCapXang"
+_SETTINGS_KEY = "so_file"
+
+
+def _settings():
+    from PySide6.QtCore import QSettings
+
+    return QSettings(SETTINGS_NAME, SETTINGS_NAME)
+
+
+def default_file():
+    """File sổ mặc định (có thể chưa tồn tại) - None nếu máy này không có
+    thư mục DuLieuGTCC."""
     root = data_repo.data_root()
     return root / SO_SUBDIR / SO_FILE_NAME if root else None
+
+
+def main_file():
+    """File sổ đang dùng: file người dùng đã đổi (nếu có), không thì file mặc
+    định. Có thể chưa tồn tại - nơi gọi tự báo, KHÔNG âm thầm quay về mặc định
+    (dễ ghi nhầm file)."""
+    chon = str(_settings().value(_SETTINGS_KEY, "") or "")
+    return Path(chon) if chon else default_file()
+
+
+def set_main_file(path):
+    """Đổi file sổ (None = về file mặc định), nhớ cho lần mở app sau."""
+    st = _settings()
+    if path is None or Path(path) == default_file():
+        st.remove(_SETTINGS_KEY)
+    else:
+        st.setValue(_SETTINGS_KEY, str(Path(path)))
+    st.sync()
+
+
+def la_file_mac_dinh():
+    return main_file() == default_file()
+
+
+def trong_kho_du_lieu(path):
+    """File nằm trong DuLieuGTCC (được đẩy lên cho máy khác) hay không."""
+    root = data_repo.data_root()
+    return bool(root and path and Path(path).resolve().is_relative_to(root.resolve()))
+
+
+def chu_ky(path):
+    """Dấu nhận biết file có bị sửa từ lúc đọc hay không."""
+    st = Path(path).stat()
+    return st.st_mtime_ns, st.st_size
 
 
 def backup_dir():
@@ -81,7 +129,60 @@ def _to_date(value):
 
 
 def _header_key(text):
-    return re.sub(r"\s+", " ", str(text or "")).strip().lower()
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", str(text or ""))).strip().lower()
+
+
+# Tiêu đề (phần đầu) từng cột, đúng thứ tự - app ghi 2 sheet này theo VỊ TRÍ cột.
+_COT_NLDACAP = (("số phiếu",), ("ngày cấp",), ("biển số",), ("gv", "giáo viên"), ("khóa", "khoá"),
+                ("mặt hàng",), ("số lượng",))
+_COT_TONGHOP = (("stt",), ("biển số",), ("gv", "giáo viên"), ("khóa", "khoá"), ("hạng",), ("loại xe",),
+                ("ngày kết thúc",), ("số học viên",), ("định mức",), ("tổng",), ("đã cấp",), ("còn lại",),
+                ("đổ tại cây",), ("tổng tiền",))
+
+
+def _loi_vi_tri_cot(ws, mau):
+    heads = [_header_key(c.value) for c in next(ws.iter_rows(min_row=1, max_row=1), ())]
+    loi = []
+    for i, ten in enumerate(mau):
+        h = heads[i] if i < len(heads) else ""
+        if not h.startswith(ten):
+            loi.append(f"Sheet {ws.title}: cột {_col(i + 1)} phải là \"{ten[0].capitalize()}\" "
+                       f"(đang là \"{h or 'trống'}\").")
+    return loi
+
+
+def kiem_tra_file(path):
+    """File có dùng làm sổ được không -> list lỗi (rỗng = được): phải là
+    .xlsx, có đủ 3 sheet ĐÚNG TÊN và đúng cột như file mẫu."""
+    import openpyxl
+
+    path = Path(path)
+    if path.suffix.lower() != ".xlsx":
+        return ["Phải là file Excel .xlsx."]
+    if not path.is_file():
+        return [f"Không thấy file: {path}"]
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True)
+    except Exception as e:
+        return [f"Không đọc được file: {e}"]
+    try:
+        thieu = [s for s in (SHEET_HOA_DON, SHEET_PHIEU, SHEET_TONG_HOP) if s not in wb.sheetnames]
+        if thieu:
+            return [f"Không có sheet \"{s}\" (tên sheet phải đúng y như vậy)." for s in thieu]
+        loi = []
+        try:
+            petrolimex_columns(wb[SHEET_HOA_DON])
+        except SoCapXangError as e:
+            loi.append(str(e))
+        return loi + _loi_vi_tri_cot(wb[SHEET_PHIEU], _COT_NLDACAP) + _loi_vi_tri_cot(wb[SHEET_TONG_HOP], _COT_TONGHOP)
+    finally:
+        wb.close()
+
+
+def _chac_dung_cot(ws, mau):
+    loi = _loi_vi_tri_cot(ws, mau)
+    if loi:
+        raise SoCapXangError("File sổ không đúng mẫu, chưa ghi gì:\n" + "\n".join(loi))
 
 
 # ---------------------------------------------------------------- ghi an toàn
@@ -105,7 +206,7 @@ def backup(path, reason=""):
     tag = re.sub(r"[^\w]+", "_", reason).strip("_")
     dest = folder / f"{path.stem}__{datetime.now():%Y%m%d_%H%M%S}{'_' + tag if tag else ''}{path.suffix}"
     shutil.copy2(path, dest)
-    olds = sorted(folder.glob(f"{path.stem}__*{path.suffix}"), key=lambda p: p.stat().st_mtime)
+    olds = sorted(folder.glob(f"{glob.escape(path.stem)}__*{path.suffix}"), key=lambda p: p.stat().st_mtime)
     for p in olds[:-_GIU_BAN_SAO_LUU]:
         try:
             p.unlink()
@@ -192,7 +293,7 @@ def _clear_rows(ws, first_row):
 # ---------------------------------------------------------------- PETROLIMEX
 def petrolimex_columns(ws):
     """Chỉ mục cột (1-based) của sheet PETROLIMEX theo dòng tiêu đề 1."""
-    heads = [_header_key(c.value) for c in ws[1]]
+    heads = [_header_key(c.value) for c in next(ws.iter_rows(min_row=1, max_row=1), ())]
 
     def find(pred):
         return next((i + 1 for i, h in enumerate(heads) if h and pred(h)), None)
@@ -237,6 +338,20 @@ def _so_phieu_value(text):
     return int(text) if text.isdigit() and len(text) < 10 else text
 
 
+def _dat_gia_tri(ws, row, col, value):
+    """Ghi 1 ô; ô nằm trong vùng gộp (vd L278:N278 của sổ thật) thì tách vùng
+    đó ra trước - ô bị gộp không nhận giá trị."""
+    from openpyxl.cell.cell import MergedCell
+
+    if isinstance(ws.cell(row, col), MergedCell):
+        if value is None:
+            return
+        for rng in list(ws.merged_cells.ranges):
+            if ws.cell(row, col).coordinate in rng:
+                ws.unmerge_cells(str(rng))
+    ws.cell(row, col).value = value
+
+
 def ghi_petrolimex(path, updates):
     """updates: {số dòng Excel: {"gv", "khoa", "so_phieu", "note", "muc":
     {"gv": muc, "khoa": muc, "so_phieu": muc}}} (muc = khóa FILL_HEX hoặc
@@ -255,14 +370,15 @@ def ghi_petrolimex(path, updates):
             # Chỉ khác khoảng trắng/xuống dòng (app đọc gộp khoảng trắng) thì
             # giữ nguyên chữ người dùng đã gõ.
             if _ws_norm(cell.value) != _ws_norm(new):
-                cell.value = new if new != "" else None
+                _dat_gia_tri(ws, row, cols[key], new if new != "" else None)
+                cell = ws.cell(row, cols[key])
                 doi = True
             muc = (u.get("muc") or {}).get(key)
             if muc in FILL_HEX:
                 cell.fill = _fill(FILL_HEX[muc])
             elif _fill_hex(cell) in app_fills:
                 cell.fill = _fill(None)
-        ws.cell(row, cols["note"]).value = u.get("note") or None
+        _dat_gia_tri(ws, row, cols["note"], u.get("note") or None)
         changed += doi
     bak = _save(wb, path, "ghi_PETROLIMEX")
     return changed, bak
@@ -420,6 +536,7 @@ def ghi_nldacap(path, records):
     rows = phieu_rows(records)
     wb = _open_for_write(path)
     ws = _sheet(wb, SHEET_PHIEU)
+    _chac_dung_cot(ws, _COT_NLDACAP)
     ncol = 11
     _clear_rows(ws, 2)
     for i, r in enumerate(rows, start=2):
@@ -432,8 +549,7 @@ def ghi_nldacap(path, records):
             elif key == "so_luong":
                 cell.number_format = "#,##0.##"
     last = len(rows) + 1
-    tbl = ws.tables.get(SHEET_PHIEU)
-    if tbl is not None:
+    for tbl in ws.tables.values():
         end = max(last, 2)
         if tbl.totalsRowCount:
             tbl.ref = f"A1:{_col(ncol)}{end + 1}"
@@ -445,6 +561,134 @@ def ghi_nldacap(path, records):
             tbl.autoFilter.sortState = None
     bak = _save(wb, path, "ghi_NLDACAP")
     return len(rows), bak
+
+
+def _chu(v):
+    """Giá trị ô -> chữ hiện trong app (công thức giữ nguyên "=2*30")."""
+    if v is None:
+        return ""
+    if isinstance(v, (datetime, date)):
+        return f"{v:%d/%m/%Y}"
+    if isinstance(v, float):
+        return f"{v:g}"
+    return _ws_norm(v)
+
+
+_PHEP_TINH_RE = re.compile(r"=?\s*\d+(?:[.,]\d+)?(?:\s*[*xX+]\s*\d+(?:[.,]\d+)?)*")
+
+
+def so_lit(text):
+    """Số lít của 1 ô: '30', '30,5', '2x30', '=2*30+20' -> float; None nếu
+    không phải số."""
+    s = str(text or "").strip()
+    if not _PHEP_TINH_RE.fullmatch(s):
+        return None
+    tong = 0.0
+    for hang in s.lstrip("= ").replace(",", ".").lower().replace("x", "*").split("+"):
+        tich = 1.0
+        for t in hang.split("*"):
+            tich *= float(t)
+        tong += tich
+    return tong
+
+
+def _gia_tri_phieu(key, text):
+    """Chữ trong app -> giá trị ghi vào ô sheet NLDACAP."""
+    text = str(text or "").strip()
+    if not text:
+        return None
+    if key == "so_phieu":
+        return _so_phieu_value(text)
+    if key == "ngay":
+        d = _to_date(text)
+        return datetime.combine(d, datetime.min.time()) if d else text
+    if key == "xe":
+        return format_plate(text)
+    if key == "so_luong":
+        lit = so_lit(text)
+        if lit is None:
+            return text
+        if re.search(r"[*xX+]", text):
+            return "=" + re.sub(r"\s+", "", text.lstrip("= ")).replace(",", ".").lower().replace("x", "*")
+        return int(lit) if lit == int(lit) else lit
+    return text
+
+
+def doc_nldacap(path):
+    """Sheet NLDACAP -> [{"dong": số dòng Excel, <PHIEU_COLUMNS>: chữ}], bỏ
+    dòng trống (sheet có nhiều quãng trống giữa các dòng)."""
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True)
+    try:
+        out = []
+        n = len(PHIEU_COLUMNS)
+        for i, r in enumerate(wb[SHEET_PHIEU].iter_rows(min_row=2, max_col=n, values_only=True), start=2):
+            vals = [_chu(v) for v in r] + [""] * (n - len(r))
+            if any(vals):
+                out.append({"dong": i, **dict(zip(PHIEU_COLUMNS, vals))})
+        return out
+    finally:
+        wb.close()
+
+
+def ghi_sua_nldacap(path, sua, them, xoa=()):
+    """Sửa/thêm từng dòng sheet NLDACAP, KHÔNG đụng các dòng/ô khác.
+    sua: {số dòng: {khóa PHIEU_COLUMNS: chữ mới}}; them: [dict theo
+    PHIEU_COLUMNS] nối sau dòng cuối có dữ liệu; xoa: số dòng cần xóa trắng
+    (không dồn dòng). -> bản sao lưu."""
+    from copy import copy
+
+    wb = _open_for_write(path)
+    ws = _sheet(wb, SHEET_PHIEU)
+    _chac_dung_cot(ws, _COT_NLDACAP)
+    ncol = 11
+
+    def dat(row, key, text):
+        col = PHIEU_COLUMNS.index(key) + 1
+        _dat_gia_tri(ws, row, col, _gia_tri_phieu(key, text))
+        cell = ws.cell(row, col)
+        if key == "ngay" and isinstance(cell.value, datetime):
+            cell.number_format = "dd/mm/yyyy"
+
+    for row, u in sua.items():
+        for key, text in u.items():
+            dat(row, key, text)
+    for row in xoa:
+        for c in range(1, ncol + 1):
+            _dat_gia_tri(ws, row, c, None)
+    if them:
+        tbl = next(iter(ws.tables.values()), None)
+        dong_tong = 0  # dòng tổng (totals row) của bảng Excel, 0 = không có
+        if tbl is not None:
+            end = int(re.search(r"(\d+)$", tbl.ref).group(1))
+            dong_tong = end if tbl.totalsRowCount else 0
+        last = max((_last_data_row_truoc(ws, c, dong_tong) for c in range(1, len(PHIEU_COLUMNS) + 1)), default=1)
+        cuoi = last + len(them)
+        if tbl is not None:
+            can = cuoi + (1 if dong_tong else 0)
+            if can > end:
+                if dong_tong:
+                    ws.move_range(f"A{end}:{_col(ncol)}{end}", rows=can - end)
+                cot_cuoi = re.search(r":([A-Z]+)", tbl.ref).group(1)
+                tbl.ref = f"A1:{cot_cuoi}{can}"
+                if tbl.autoFilter is not None:
+                    tbl.autoFilter.ref = f"A1:{cot_cuoi}{cuoi}"
+        for i, r in enumerate(them, start=last + 1):
+            for c in range(1, ncol + 1):  # cùng kiểu chữ/viền với dòng cuối
+                if last > 1:
+                    ws.cell(i, c)._style = copy(ws.cell(last, c)._style)
+            for key in PHIEU_COLUMNS:
+                if r.get(key):
+                    dat(i, key, r[key])
+    return _save(wb, path, "sua_NLDACAP")
+
+
+def _last_data_row_truoc(ws, col, dong_tong):
+    for r in range((dong_tong or ws.max_row + 1) - 1, 1, -1):
+        if ws.cell(r, col).value not in (None, ""):
+            return r
+    return 1
 
 
 def _col(n):
@@ -480,6 +724,7 @@ def ghi_tonghop(path, rows):
     data = tong_hop_rows(rows)
     wb = _open_for_write(path)
     ws = _sheet(wb, SHEET_TONG_HOP)
+    _chac_dung_cot(ws, _COT_TONGHOP)
     ncol = len(TONG_HOP_HEADERS)
     _clear_rows(ws, 2)
     for i, vals in enumerate(data, start=2):
@@ -503,3 +748,27 @@ def ghi_tonghop(path, rows):
             tc.calculatedColumnFormula = None
     bak = _save(wb, path, "ghi_TONGHOP")
     return len(data), bak
+
+
+def doc_tonghop(path):
+    """Sheet TONGHOP đang có trong file -> (tiêu đề, các dòng có biển số/GV)
+    dạng chữ. Ô công thức chưa được Excel tính lại hiện "(công thức)"."""
+    import openpyxl
+
+    wb_gt = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    wb_ct = openpyxl.load_workbook(path, read_only=True)
+    try:
+        ncol = len(TONG_HOP_HEADERS)
+        gt = wb_gt[SHEET_TONG_HOP].iter_rows(max_col=ncol, values_only=True)
+        ct = wb_ct[SHEET_TONG_HOP].iter_rows(max_col=ncol, values_only=True)
+        heads = [_chu(v) for v in next(gt, ())]
+        next(ct, None)
+        rows = []
+        for a, b in zip(gt, ct):
+            if len(a) < 3 or not (a[1] or a[2]):
+                continue
+            rows.append([_chu(v) if v is not None or b[i] is None else "(công thức)" for i, v in enumerate(a)])
+        return heads, rows
+    finally:
+        wb_gt.close()
+        wb_ct.close()

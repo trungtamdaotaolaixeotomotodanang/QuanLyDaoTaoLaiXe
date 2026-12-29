@@ -161,9 +161,9 @@ class QuaTrinhCapXangTab(QWidget):
                                    " - chỉ hiện phiếu cấp xăng.")
         elif path:
             self.lbl_nguon.setText(f"Đổ tại cây xăng lấy từ: {path.name} ({len(hoa_don)} hóa đơn) - "
-                                   "cùng cách ghép với tab TỔNG HỢP PETROLIMEX.")
+                                   "cùng cách ghép với tab ĐIỀN FILE - TONGHOP.")
         else:
-            self.lbl_nguon.setText("Chưa có file sổ PETROLIMEX trong DuLieuGTCC - chỉ hiện phiếu cấp xăng.")
+            self.lbl_nguon.setText("Chưa có file sổ (xem tab ĐIỀN FILE) - chỉ hiện phiếu cấp xăng.")
         self._fill_teachers()
 
     def _fill_teachers(self):

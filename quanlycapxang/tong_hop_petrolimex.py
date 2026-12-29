@@ -1,4 +1,4 @@
-"""Logic tab TỔNG HỢP PETROLIMEX - dựng lại sheet "TONGHOP" của sổ Excel
+"""Logic tab ĐIỀN FILE - TONGHOP - dựng lại sheet "TONGHOP" của sổ Excel
 "Cấp nhiên liệu cho xe tập lái ... tổng hợp" từ:
 - Phân công khóa/xe/giáo viên + định mức (CapXangModel, gồm cả số sửa tay).
 - Phiếu cấp xăng trong app (cap_xang_store) -> cột "Đã cấp".

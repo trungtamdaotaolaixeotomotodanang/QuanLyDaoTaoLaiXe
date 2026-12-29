@@ -15,28 +15,20 @@ from PySide6.QtWidgets import (
 import data_repo
 import git_sync
 from cap_xang_model import CapXangModel
-from export_phieu_panel import ExportPhieuPanel
 from runtime_paths import app_dir
 import so_cap_xang
 import ui_sizes
-from so_cap_xang_panel import SoCapXangPanel
 from style import apply_style
 from tab_cap_xang import CapXangTab
+from tab_dien_file import DienFileTab
 from tab_dinh_muc_xang import DinhMucXangTab
 from tab_khoa_hoc import KhoaHocTab
 from tab_qua_trinh_cap_xang import QuaTrinhCapXangTab
-from tab_tong_hop_petrolimex import TongHopPetrolimexTab
 from tab_tong_hop_cap_xang import TongHopCapXangTab
 
 APP_DIR = app_dir()
 REPO_ROOT = APP_DIR.parent
 CAP_XANG_DATA_JSON = REPO_ROOT / "docs" / "cap_xang_data.json"
-
-# Sổ cấp xăng CHÍNH: DuLieuGTCC\Cấp Xăng\Re_ Cấp nhiên liệu ... tổng
-# hợp.xlsx - app chỉ đọc/ghi file này (xem so_cap_xang.py, tab SỔ CẤP XĂNG).
-# Tab XÁC THỰC & NHẬP PHIẾU mặc định mở thư mục/file đó.
-LEDGER_FILE = so_cap_xang.main_file()
-IMPORT_DIR = LEDGER_FILE.parent if LEDGER_FILE else APP_DIR / "import"
 
 # Không còn nút bấm tay - cứ 10 phút tự kiểm tra GitHub có gì mới 1 lần (xem
 # MainWindow._queue_sync), cộng với lúc mở app (QTimer.singleShot(0, ...)).
@@ -118,25 +110,19 @@ class MainWindow(QMainWindow):
         self.tab_cap_xang = CapXangTab(model)
         self.tab_tong_hop_cap_xang = TongHopCapXangTab(model)
         self.tab_khoa_hoc = KhoaHocTab(model)
-        self.tab_petrolimex = TongHopPetrolimexTab(model)
         self.tab_qua_trinh = QuaTrinhCapXangTab(model)
-        # 3 tab gộp từ app XacThucCapXang cũ (nay chạy chung 1 process/1
-        # CapXangModel với 3 tab trên, không còn là app/exe riêng).
-        # SỔ CẤP XĂNG thay 2 tab cũ ĐIỀN DỮ LIỆU (sổ gốc BKeHDMST) và XÁC
-        # THỰC DỮ LIỆU (sheet PETROLIMEX của 1 bản copy) - nay điền/kiểm tra
-        # thẳng trên file sổ chính và ghi lại vào đó.
-        self.tab_so_cap_xang = SoCapXangPanel(model)
-        self.tab_nhap_so_tay = ExportPhieuPanel(model, IMPORT_DIR, LEDGER_FILE, "NLDACAP")
+        # ĐIỀN FILE: điền thẳng 3 sheet của file sổ chính - gộp 3 tab cũ TỔNG
+        # HỢP PETROLIMEX (= sheet TONGHOP), SỔ CẤP XĂNG (EXCEL), XÁC THỰC &
+        # NHẬP PHIẾU (nút "Nhập phiếu từ Excel vào app" ở tab con NLDACAP).
+        self.tab_dien_file = DienFileTab(model)
 
         tabs = QTabWidget()
         tabs.addTab(self.tab_cap_xang, "CẤP XĂNG")
         tabs.addTab(self.tab_dinh_muc_xang, "ĐỊNH MỨC XĂNG")
         tabs.addTab(self.tab_tong_hop_cap_xang, "TỔNG HỢP CẤP XĂNG")
-        tabs.addTab(self.tab_petrolimex, "TỔNG HỢP PETROLIMEX")
         tabs.addTab(self.tab_qua_trinh, "QUÁ TRÌNH CẤP XĂNG")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
-        tabs.addTab(self.tab_so_cap_xang, "SỔ CẤP XĂNG (EXCEL)")
-        tabs.addTab(self.tab_nhap_so_tay, "XÁC THỰC && NHẬP PHIẾU")
+        tabs.addTab(self.tab_dien_file, "ĐIỀN FILE")
 
         # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
         # nút bấm - chỉ giữ 1 dòng chữ báo nếu có sự cố (vd mất mạng khiến đẩy
@@ -146,6 +132,9 @@ class MainWindow(QMainWindow):
         top_row = QHBoxLayout()
         top_row.addWidget(self.lbl_trang_thai)
         top_row.addStretch()
+        self.lbl_file_so = QLabel("")
+        self.lbl_file_so.setStyleSheet("color: #5b6372;")
+        top_row.addWidget(self.lbl_file_so)
 
         central = QWidget()
         central_layout = QVBoxLayout(central)
@@ -169,14 +158,16 @@ class MainWindow(QMainWindow):
         self._push_retry_timer.timeout.connect(self._queue_push)
 
         # Thêm/sửa/xóa phiếu hoặc định mức ở tab CẤP XĂNG/TỔNG HỢP CẤP XĂNG/
-        # XÁC THỰC & NHẬP PHIẾU -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
+        # ĐIỀN FILE (nhập phiếu vào app) -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
         # _queue_push).
         self.tab_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
-        self.tab_nhap_so_tay.du_lieu_da_doi.connect(self._on_nhap_so_tay_doi)
+        self.tab_dien_file.phieu_app_doi.connect(self._on_nhap_so_tay_doi)
         self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
-        self.tab_so_cap_xang.so_da_ghi.connect(self._on_so_da_ghi)
+        self.tab_dien_file.so_da_ghi.connect(self._on_so_da_ghi)
+        self.tab_dien_file.file_da_doi.connect(self._on_doi_file_so)
+        self._ve_ten_file_so()
         self._data_push_worker = None
         self._dang_cho_data_push = False
 
@@ -201,17 +192,31 @@ class MainWindow(QMainWindow):
         # Best-effort như sync định kỳ: lỗi mạng thì bỏ qua, lần mở app sau
         # (hoặc app quản lý giáo viên) tự lấy lại. Chỉ ghi lại để rê chuột xem.
         self._loi_data_repo = "" if result["ok"] else result["message"]
-        self.tab_petrolimex.refresh()  # có thể vừa kéo về file sổ PETROLIMEX mới
+        self.tab_dien_file.refresh()  # có thể vừa kéo về file sổ mới
         self.tab_qua_trinh.refresh()
-        self.tab_so_cap_xang.refresh()
+
+    def _ve_ten_file_so(self):
+        """Tên file sổ đang dùng, hiện ở góc trên mọi tab."""
+        path = so_cap_xang.main_file()
+        self.lbl_file_so.setText(f"File sổ: {path.name}" if path else "")
+        self.lbl_file_so.setToolTip(f"{path}\nĐổi file ở tab ĐIỀN FILE." if path else "")
+
+    def _on_doi_file_so(self):
+        self._ve_ten_file_so()
+        self.tab_qua_trinh.refresh()
+
+    def closeEvent(self, event):
+        if self.tab_dien_file.cho_bo_phan_chua_ghi():
+            super().closeEvent(event)
+        else:
+            event.ignore()
 
     def _on_so_da_ghi(self):
-        """Tab SỔ CẤP XĂNG vừa ghi file sổ - các tab đọc sổ tính lại, và đẩy
+        """Tab ĐIỀN FILE vừa ghi file sổ - các tab đọc sổ tính lại, và đẩy
         thư mục DuLieuGTCC lên GitHub cho máy khác (thread riêng; đang đẩy thì
         đợi xong rồi đẩy thêm 1 lần)."""
-        self.tab_petrolimex.refresh()
         self.tab_qua_trinh.refresh()
-        if not data_repo.is_git_repo():
+        if not data_repo.is_git_repo() or not so_cap_xang.trong_kho_du_lieu(so_cap_xang.main_file()):
             return
         if self._data_push_worker is not None:
             self._dang_cho_data_push = True
@@ -225,7 +230,7 @@ class MainWindow(QMainWindow):
         self._loi_data_repo = "" if result["ok"] else result["message"]
         if result.get("backups"):
             QMessageBox.warning(self, "Sổ cấp xăng bị sửa cùng lúc ở máy khác", result["message"])
-            self.tab_so_cap_xang.refresh()
+            self.tab_dien_file.refresh()
         if self._dang_cho_data_push:
             self._dang_cho_data_push = False
             self._on_so_da_ghi()
@@ -237,10 +242,11 @@ class MainWindow(QMainWindow):
         self.tab_cap_xang.refresh()
         self.tab_tong_hop_cap_xang.refresh()
         self.tab_qua_trinh.refresh()
+        self.tab_dien_file.refresh()
         self._queue_push()
 
     def _on_nhap_so_tay_doi(self):
-        """Vừa nhập phiếu từ tab XÁC THỰC & NHẬP PHIẾU - 3 tab kia đọc thẳng
+        """Vừa nhập phiếu từ Excel vào app (tab ĐIỀN FILE) - 3 tab kia đọc thẳng
         cap_xang_store từ đĩa mỗi lần render() nên không cần refresh() để
         THẤY phiếu mới, nhưng vẫn phải gọi để các bảng ĐANG HIỆN TRÊN MÀN
         HÌNH vẽ lại ngay (không đợi người dùng tự chuyển tab qua lại)."""
@@ -248,6 +254,7 @@ class MainWindow(QMainWindow):
         self.tab_cap_xang.refresh()
         self.tab_tong_hop_cap_xang.refresh()
         self.tab_qua_trinh.refresh()
+        self.tab_dien_file.refresh()
         self._queue_push()
 
     # ---------------- hàng đợi git (sync kéo về / push đẩy lên) ----------------
@@ -287,7 +294,7 @@ class MainWindow(QMainWindow):
             self.tab_cap_xang.refresh()
             self.tab_tong_hop_cap_xang.refresh()
             self.tab_khoa_hoc.refresh()
-            self.tab_petrolimex.refresh()
+            self.tab_dien_file.refresh()
             self.tab_qua_trinh.refresh()
         if kind == "sync":
             # Lỗi mạng lúc tự sync - BỎ QUA ÂM THẦM ("best-effort"), lượt 10

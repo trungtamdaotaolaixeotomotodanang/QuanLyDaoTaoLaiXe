@@ -1,5 +1,5 @@
-"""Logic điền + kiểm tra cột Giáo viên quản lý/Khóa - dùng ở tab SỔ CẤP
-XĂNG (xem so_cap_xang_logic.py). Ban đầu viết để tự động điền 2 cột
+"""Logic điền + kiểm tra cột Giáo viên quản lý/Khóa - dùng ở tab ĐIỀN
+FILE (xem so_cap_xang_logic.py). Ban đầu viết để tự động điền 2 cột
 Giáo viên quản lý/Khóa cho sổ cái hóa đơn GỐC (vd BKeHDMST.xlsx - chưa ai
 gõ tay 3 cột Tự nhập) bằng cách suy luận TRỰC TIẾP từ dữ liệu khóa/giáo viên/
 xe trong docs/cap_xang_data.json: khớp BIỂN SỐ của dòng với biển số 1 nhóm
@@ -211,7 +211,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
         if not res["khoa"] or not res["gv"]:
             thieu = [n for n, v in (("GV", res["gv"]), ("Khóa", res["khoa"])) if not v]
             flag(MUC_THIEU, f"Chưa xác định được {', '.join(thieu)}"
-                 + (" (nhiều khả năng - bấm ô cam để chọn)." if len(candidates) > 1
+                 + (" (nhiều khả năng - nhấp đúp ô cam để chọn)." if len(candidates) > 1
                     else " (không khớp xe/ngày nào trong phân công)."))
         return res
 

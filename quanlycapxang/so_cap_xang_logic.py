@@ -1,4 +1,4 @@
-"""Logic tab SỔ CẤP XĂNG - điền + kiểm tra 3 cột người dùng phải tự tra ở
+"""Logic tab ĐIỀN FILE - điền + kiểm tra 3 cột người dùng phải tự tra ở
 sheet PETROLIMEX: GV quản lý, Khóa, Số phiếu.
 
 Thứ tự điền (đo trên ~1.900 dòng người dùng đã tự điền của sổ thật):
@@ -11,7 +11,7 @@ Thứ tự điền (đo trên ~1.900 dòng người dùng đã tự điền củ
    dùng gõ theo tờ phiếu đi kèm hóa đơn; app gợi ý phiếu trong app của xe
    này chưa ghi vào hóa đơn nào, và kiểm tra (xem check_so_phieu_all).
 Phần GV/Khóa dùng lại dien_du_lieu_logic.check_row (cùng cách đối chiếu với
-tab TỔNG HỢP PETROLIMEX)."""
+tab con TONGHOP)."""
 import re
 from collections import defaultdict
 from datetime import datetime
@@ -39,6 +39,23 @@ def tach_so_phieu(text):
     """'21,22, 23' -> ['21', '22', '23']; '' -> []. Giữ nguyên mẩu không
     phải số (để báo sai)."""
     return [t for t in re.split(r"[,;/+&\s]+|(?<=\d)-(?=\d)", str(text or "").strip()) if t]
+
+
+def mo_rong_so_phieu(text):
+    """Ô "Số phiếu" của khung thêm nhanh: '21-25, 30' -> ['21',...,'25','30'].
+    ValueError (kèm lý do) nếu gõ sai."""
+    out = []
+    for mau in re.split(r"[,;\s]+", re.sub(r"\s*-\s*", "-", str(text or "").strip())):
+        if not mau:
+            continue
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", mau)
+        if not m:
+            raise ValueError(f"Số phiếu \"{mau}\" không đúng - gõ như 21-25 hoặc 21, 22, 30.")
+        tu, den = int(m.group(1)), int(m.group(2) or m.group(1))
+        if den < tu or den - tu >= 200:
+            raise ValueError(f"Khoảng số phiếu \"{mau}\" không hợp lý.")
+        out += [str(n) for n in range(tu, den + 1)]
+    return out
 
 
 def sort_candidates(cands):

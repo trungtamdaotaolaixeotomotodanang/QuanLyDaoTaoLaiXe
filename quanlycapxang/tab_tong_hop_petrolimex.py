@@ -1,17 +1,17 @@
-"""Tab TỔNG HỢP PETROLIMEX - thay sheet "TONGHOP" của sổ Excel: mỗi dòng 1
+"""Tab con TONGHOP của tab ĐIỀN FILE - tính sẵn và tạo sheet "TONGHOP" của sổ
+Excel (nút "Tạo sheet TONGHOP", ghi bằng so_cap_xang.ghi_tonghop): mỗi dòng 1
 cặp khóa + xe + giáo viên, so định mức với phiếu đã cấp trong app và số
 lít đổ thật tại cây xăng (sheet PETROLIMEX). Logic ở tong_hop_petrolimex.py."""
-import os
 from datetime import date, datetime
 
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDateEdit,
-    QFileDialog,
+    QDialog,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 import excel_export
+import so_cap_xang as so
 import tong_hop_petrolimex as th
 from excel_filter import SORT_ROLE as _SORT_ROLE
 from excel_filter import SortItem as _SortItem
@@ -112,33 +113,33 @@ def _date_key(text):
 
 
 class TongHopPetrolimexTab(QWidget):
+    da_ghi = Signal()  # vừa tạo sheet TONGHOP trong file sổ
+
     def __init__(self, model, parent=None):
         super().__init__(parent)
         self.model = model
         self._file = None          # file PETROLIMEX đang dùng
-        self._file_chon_tay = None  # người dùng chọn file khác (chỉ trong phiên)
+        self.truoc_khi_ghi = lambda: True  # tab_dien_file gắn vào: hỏi nếu còn dòng chưa ghi
         self._hoa_don = []
         self._result = None
-        self._dirty = True
         self._build_ui()
 
     # ---------------- UI ----------------
     def _build_ui(self):
-        top = QGroupBox("Nguồn dữ liệu")
+        top = QGroupBox("Tạo sheet TONGHOP")
         tv = QVBoxLayout(top)
         row = QHBoxLayout()
+        self.btn_tao = QPushButton("Tạo sheet TONGHOP trong file")
+        self.btn_tao.setObjectName("primary")
+        self.btn_tao.setToolTip("Thay toàn bộ sheet TONGHOP trong file sổ bằng bảng app tính ở dưới.")
+        self.btn_tao.clicked.connect(self._tao_sheet)
+        row.addWidget(self.btn_tao)
+        self.btn_xem = QPushButton("Xem sheet đang có trong file")
+        self.btn_xem.clicked.connect(self._xem_sheet)
+        row.addWidget(self.btn_xem)
         self.lbl_file = QLabel("Chưa đọc file PETROLIMEX.")
         self.lbl_file.setWordWrap(True)
         row.addWidget(self.lbl_file, 1)
-        self.btn_doc_lai = QPushButton("Đọc lại")
-        self.btn_doc_lai.clicked.connect(lambda: self._reload(force=True))
-        row.addWidget(self.btn_doc_lai)
-        self.btn_chon = QPushButton("Chọn file khác...")
-        self.btn_chon.clicked.connect(self._on_chon_file)
-        row.addWidget(self.btn_chon)
-        self.btn_thu_muc = QPushButton("Mở thư mục")
-        self.btn_thu_muc.clicked.connect(self._on_mo_thu_muc)
-        row.addWidget(self.btn_thu_muc)
         tv.addLayout(row)
 
         loc = QHBoxLayout()
@@ -173,7 +174,7 @@ class TongHopPetrolimexTab(QWidget):
         tv.addLayout(loc)
 
         # ---- bảng chính
-        main_box = QGroupBox("Tổng hợp theo xe + giáo viên (thay sheet TONGHOP)")
+        main_box = QGroupBox("Tổng hợp theo xe + giáo viên (app tính sẵn)")
         mv = QVBoxLayout(main_box)
         hint = QLabel(
             "Còn lại = Tổng định mức − Đổ tại cây xăng. Chữ đỏ = đổ vượt định mức. Nền vàng = có hóa đơn ghép theo phỏng đoán "
@@ -192,7 +193,7 @@ class TongHopPetrolimexTab(QWidget):
         self.tbl.col_filter.changed.connect(self._update_totals)
         self.tbl.setMinimumHeight(220)
         mv.addWidget(self.tbl, 1)
-        btn_mo_to = add_expand_button(self.tbl, "Tổng hợp PETROLIMEX")
+        btn_mo_to = add_expand_button(self.tbl, "Tổng hợp theo xe + giáo viên")
         # Mở to + Xóa lọc cột + Xuất Excel chung 1 hàng.
         btns = QHBoxLayout()
         btns.addStretch()
@@ -202,7 +203,7 @@ class TongHopPetrolimexTab(QWidget):
         self.btn_xoa_loc = QPushButton("Xóa lọc cột")
         self.btn_xoa_loc.clicked.connect(self.tbl.col_filter.clear_all)
         btns.addWidget(self.btn_xoa_loc)
-        self.btn_xuat = QPushButton("Xuất Excel TONGHOP...")
+        self.btn_xuat = QPushButton("Xuất ra file Excel riêng...")
         self.btn_xuat.clicked.connect(self._on_export)
         btns.addWidget(self.btn_xuat)
         mv.addLayout(btns)
@@ -248,6 +249,12 @@ class TongHopPetrolimexTab(QWidget):
         return tbl
 
     # ---------------- nạp dữ liệu ----------------
+    def dat_file(self, path):
+        self._file = path
+        for b in (self.btn_tao, self.btn_xem):
+            b.setEnabled(path is not None)
+        self.refresh()
+
     def refresh(self):
         """Gọi sau đồng bộ/đổi phiếu/định mức - tính lại ngay nếu tab đang
         hiện, không thì lúc mở tab (showEvent luôn tính lại: phiếu có thể
@@ -259,14 +266,9 @@ class TongHopPetrolimexTab(QWidget):
         super().showEvent(event)
         self._reload()
 
-    def _reload(self, force=False):
-        self._dirty = False
+    def _reload(self):
         try:
-            path = self._file_chon_tay or th.find_petrolimex_file()
-            if force:
-                th._cache.clear()
-            self._file = path
-            self._hoa_don = th.load_petrolimex(path) if path else []
+            self._hoa_don = th.load_petrolimex(self._file) if self._file else []
         except Exception as e:  # file đang mở dở/hỏng - vẫn hiện phần phiếu
             self._hoa_don = []
             self.lbl_file.setText(f"Không đọc được file PETROLIMEX: {e}")
@@ -276,19 +278,16 @@ class TongHopPetrolimexTab(QWidget):
 
     def _file_text(self):
         if not self._file:
-            folder = th.petro_dir()
-            import so_cap_xang
-            return (f"Không tìm thấy file sổ \"{so_cap_xang.SO_FILE_NAME}\" trong "
-                    f"{folder or 'DuLieuGTCC/' + th.PETRO_SUBDIR} - copy file sổ vào đó rồi bấm Đọc lại.")
+            return "Chưa có file sổ dùng được - xem khung trên cùng."
         hd = self._hoa_don
         ds = [h["ngay"] for h in hd if not h.get("ngay_sai")]
         ngay = f", từ {min(ds):%d/%m/%Y} đến {max(ds):%d/%m/%Y}" if ds else ""
         sai = [str(h["dong"]) for h in hd if h.get("ngay_sai")]
         if sai:
             ngay += f" - <span style='color:#b3261e'>ô Ngày HĐ ghi sai ở dòng {', '.join(sai)} (vẫn tính số lít)</span>"
-        nguon = "chọn tay" if self._file_chon_tay else "sổ chính"
-        return (f"<b>{self._file.name}</b> ({nguon}) - {len(hd)} hóa đơn{ngay}, "
-                f"{_so(sum(h['so_luong'] for h in hd))} lít, {_tien(sum(h['tong_tien'] for h in hd))} đ.")
+        return (f"Tính từ sheet PETROLIMEX ({len(hd)} hóa đơn{ngay}, "
+                f"{_so(sum(h['so_luong'] for h in hd))} lít, {_tien(sum(h['tong_tien'] for h in hd))} đ), "
+                "phiếu cấp trong app và định mức ở tab ĐỊNH MỨC XĂNG/KHÓA HỌC.")
 
     def _on_date_changed(self, *_):
         on = self.chk_ngay.isChecked()
@@ -434,25 +433,75 @@ class TongHopPetrolimexTab(QWidget):
         _end_fill(tbl)
 
     # ---------------- nút ----------------
-    def _on_chon_file(self):
-        start = str(self._file.parent if self._file else (th.petro_dir() or ""))
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn file sổ có sheet PETROLIMEX", start,
-                                              "Excel Files (*.xlsx)")
-        if not path:
+    def _tao_sheet(self):
+        """Ghi sheet TONGHOP: đủ mọi khóa/xe đã có phiếu/hóa đơn hoặc đang đào
+        tạo; đang lọc bảng thì hỏi ghi đủ hay chỉ các dòng đang hiện."""
+        if self._file is None or not self.truoc_khi_ghi():
             return
-        from pathlib import Path
-        if not th._has_petro_sheet(path):
-            QMessageBox.warning(self, "Không có sheet PETROLIMEX", f"File này không có sheet \"{th.PETRO_SHEET}\".")
+        try:
+            self._hoa_don = th.load_petrolimex(self._file)
+        except Exception as e:
+            QMessageBox.warning(self, "Không đọc được", str(e))
             return
-        self._file_chon_tay = Path(path)
-        self._reload(force=True)
-
-    def _on_mo_thu_muc(self):
-        folder = self._file.parent if self._file else th.petro_dir()
-        if folder and folder.is_dir():
-            os.startfile(str(folder))
+        du = [r for r in th.build(self.model, self._hoa_don)["rows"]
+              if r["co_so_lieu"] or r["trang_thai"] == "Đang đào tạo"]
+        self._recompute()
+        hien = [r for r in self._visible_rows() if r]
+        theo_ngay = self.chk_ngay.isChecked()
+        dang_loc = bool(theo_ngay or self.txt_tim.text().strip() or self.cbo_tt.currentIndex()
+                        or self.tbl.col_filter.is_active())
+        box = QMessageBox(QMessageBox.Question, "Tạo sheet TONGHOP",
+                          "Thay TOÀN BỘ sheet TONGHOP trong file sổ bằng bảng app tính?\n"
+                          "Còn lại = Tổng - Đổ tại cây xăng. Các ô là số, không còn công thức.\n\n"
+                          f"{self._file}\n\nBản cũ được sao lưu trước khi ghi.", parent=self)
+        b_du = box.addButton(f"Ghi đủ {len(du)} dòng", QMessageBox.AcceptRole)
+        b_hien = None
+        if dang_loc and hien:
+            b_hien = box.addButton(f"Chỉ {len(hien)} dòng đang hiện", QMessageBox.ActionRole)
+            box.setInformativeText("Bảng đang lọc" + (" theo khoảng ngày (số liệu chỉ tính trong khoảng đó)."
+                                                       if theo_ngay else "."))
+        b_huy = box.addButton("Hủy", QMessageBox.RejectRole)
+        box.setDefaultButton(b_huy)
+        box.setEscapeButton(b_huy)
+        box.exec()
+        chon = box.clickedButton()
+        if chon is b_du:
+            rows = du
+        elif b_hien is not None and chon is b_hien:
+            rows = hien
         else:
-            QMessageBox.information(self, "Không có thư mục", "Không tìm thấy thư mục DuLieuGTCC/Cấp Xăng.")
+            return
+        try:
+            n, bak = so.ghi_tonghop(self._file, rows)
+        except (so.SoCapXangError, OSError) as e:
+            QMessageBox.warning(self, "Không ghi được", str(e))
+            return
+        self.da_ghi.emit()
+        excel_export.show_export_done(self, f"Đã tạo sheet TONGHOP với {n} dòng.\n\nBản cũ đã sao lưu ở:\n{bak}",
+                                      str(self._file), title="Đã ghi file")
+
+    def _xem_sheet(self):
+        try:
+            heads, rows = so.doc_tonghop(self._file)
+        except Exception as e:
+            QMessageBox.warning(self, "Không đọc được", str(e))
+            return
+        dlg = QDialog(self, Qt.Window)
+        dlg.setWindowTitle("Sheet TONGHOP đang có trong file")
+        dlg.resize(1200, 700)
+        v = QVBoxLayout(dlg)
+        v.addWidget(QLabel(f"{len(rows)} dòng. Ô \"(công thức)\" là ô Excel chưa tính lại - mở file bằng Excel để xem số."))
+        tbl = _table(heads)
+        _begin_fill(tbl, len(rows))
+        for r, vals in enumerate(rows):
+            for c, text in enumerate(vals):
+                ngay = th._to_date(text) if c == 6 else None
+                key = ngay.toordinal() if ngay else (num_sort_key(text) if c in (0, 7, 8, 9, 10, 11, 12, 13) else None)
+                tbl.setItem(r, c, _item(text, key, c >= 7))
+        _end_fill(tbl)
+        v.addWidget(tbl, 1)
+        dlg.exec()
+        dlg.deleteLater()
 
     def _on_export(self):
         rows = [r for r in self._visible_rows() if r]
