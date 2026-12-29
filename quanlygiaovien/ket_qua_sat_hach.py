@@ -65,7 +65,13 @@ def _cell(value):
 
 
 def norm_date(text):
-    """'5/4/2026' -> '05/04/2026' (để so khớp ngày sinh 2 nguồn)."""
+    """'5/4/2026' -> '05/04/2026' (để so khớp ngày sinh 2 nguồn). Cả kiểu
+    năm-tháng-ngày '1994-03-03' / '1994-03-03 00:00:00' (ô Excel dạng ngày
+    trong biên chế) - trước đây không đổi nên không khớp với '03/03/1994'."""
+    m = re.match(r"^\s*(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?\s*$", text or "")
+    if m:
+        y, mo, d = m.groups()
+        return f"{int(d):02d}/{int(mo):02d}/{y}"
     m = re.match(r"^\s*(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})\s*$", text or "")
     if not m:
         return (text or "").strip()
