@@ -3779,6 +3779,21 @@
       "so_phieu_count": 1,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "53dd4230fd1b41bca3ce9e5350974fcb",
+      "giao_vien": "Lê Văn Đông",
+      "ma_khoa": "48002K262045",
+      "lop": "BK0926",
+      "xe": "43A67165",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "24,25,26,27,28,29,30,31,32,33",
+      "mat_hang": "Xăng",
+      "so_luong": 200.0,
+      "so_luong_text": "10x20",
+      "so_phieu_count": 10,
+      "ghi_chu": "",
+      "phan_loai_so": "20 lít"
     }
   ]
 }
