@@ -3734,6 +3734,21 @@
       "so_phieu_count": 2,
       "ghi_chu": "",
       "phan_loai_so": "35 lít"
+    },
+    {
+      "id": "6eda554158104178ad9c11236bcc18c2",
+      "giao_vien": "Trần Quốc Khánh",
+      "ma_khoa": "48002K262051",
+      "lop": "B.01K1026",
+      "xe": "43A28637",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "13,14,15,16,17,18,19,20,21,22",
+      "mat_hang": "Xăng",
+      "so_luong": 200.0,
+      "so_luong_text": "10X20",
+      "so_phieu_count": 10,
+      "ghi_chu": "",
+      "phan_loai_so": "20 lít"
     }
   ]
 }
