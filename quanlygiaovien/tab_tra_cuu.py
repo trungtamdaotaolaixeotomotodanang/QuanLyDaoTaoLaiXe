@@ -331,7 +331,6 @@ class TraCuuTab(QWidget):
         hang_layout.addWidget(self.tbl_hang)
         self.lbl_hang_total = QLabel("Tổng cộng: 0 học viên")
         hang_layout.addWidget(self.lbl_hang_total)
-        outer.addWidget(hang_box)
 
         splitter = QSplitter(Qt.Vertical)
         self.splitter = splitter
@@ -367,6 +366,8 @@ class TraCuuTab(QWidget):
         splitter.setStretchFactor(1, 1)
 
         outer.addWidget(splitter, 1)
+        # Bảng tổng hợp theo hạng nằm DƯỚI CÙNG (sau kết quả + học viên).
+        outer.addWidget(hang_box)
 
     def _load_filters(self):
         teachers = self.model.all_teachers()
