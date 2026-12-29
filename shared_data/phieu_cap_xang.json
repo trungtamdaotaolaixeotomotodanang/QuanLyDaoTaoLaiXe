@@ -3644,6 +3644,21 @@
       "so_phieu_count": 10,
       "ghi_chu": "",
       "phan_loai_so": "50 lít"
+    },
+    {
+      "id": "b06bcdd4dde5478b94f742005dc72efa",
+      "giao_vien": "Nguyễn Việt Lâm",
+      "ma_khoa": "48002K262051",
+      "lop": "B.01K1026",
+      "xe": "43A36395",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "75,76,77,78,79,80,81,82,83,84",
+      "mat_hang": "Xăng",
+      "so_luong": 300.0,
+      "so_luong_text": "10x30",
+      "so_phieu_count": 10,
+      "ghi_chu": "",
+      "phan_loai_so": "30 lít"
     }
   ]
 }
