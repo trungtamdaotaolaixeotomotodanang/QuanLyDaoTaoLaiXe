@@ -795,11 +795,21 @@ class _DataSyncWorker(QThread):
         self.reason = reason
 
     def run(self):
+        head_truoc = _data_repo_head()
         try:
             result = data_repo.sync(push=self.push, reason=self.reason)
         except Exception as exc:  # không để app crash vì lỗi git
             result = {"ok": False, "message": str(exc), "backups": []}
+        # Có tải thêm gì về không (lần tự lấy định kỳ chỉ nạp lại tab khi có).
+        result["changed"] = head_truoc is None or _data_repo_head() != head_truoc
         self.finished_result.emit(result)
+
+
+def _data_repo_head():
+    try:
+        return data_repo._git(["rev-parse", "HEAD"]).stdout.strip() or None
+    except Exception:
+        return None
 
 
 class _PublishWorker(QThread):
@@ -887,6 +897,7 @@ class CapNhatWebTab(QWidget):
 
         # Đồng bộ thư mục dữ liệu chung DuLieuGTCC (git repo riêng).
         self._data_sync_worker = None
+        self._data_sync_auto = False
         self._data_sync_pending = None  # (push, reason) chờ chạy tiếp
         sync_row = QHBoxLayout()
         self.lbl_data_sync = QLabel()
@@ -1091,13 +1102,19 @@ class CapNhatWebTab(QWidget):
             info += f" - xuất lúc {h}:{mi} ngày {d}/{mo}/{y}"
         return info + "."
 
-    def start_data_sync(self, push=False, reason="Cập nhật dữ liệu", manual=False):
+    def start_data_sync(self, push=False, reason="Cập nhật dữ liệu", manual=False, auto=False):
         """Đồng bộ DuLieuGTCC ở nền. Gọi lúc mở app (push=False - chỉ lấy
-        về), sau khi Thêm/Xóa file (push=True) và khi bấm nút đồng bộ. Đang
-        chạy dở thì xếp hàng chạy tiếp sau (gộp nhiều yêu cầu thành 1)."""
+        về), sau khi Thêm/Xóa file (push=True), khi bấm nút đồng bộ và tự
+        động mỗi 10 phút (auto=True - đang chạy dở thì bỏ qua lượt này; chỉ
+        nạp lại các tab khi có dữ liệu mới). Đang chạy dở thì xếp hàng chạy
+        tiếp sau (gộp nhiều yêu cầu thành 1)."""
         if not data_repo.is_git_repo():
             return
-        if self._data_sync_worker is not None and self._data_sync_worker.isRunning():
+        running = self._data_sync_worker is not None and self._data_sync_worker.isRunning()
+        if auto and (running or self._data_sync_pending):
+            return
+        self._data_sync_auto = auto
+        if running:
             prev_push, _, prev_manual = self._data_sync_pending or (False, "", False)
             self._data_sync_pending = (push or prev_push, reason, manual or prev_manual)
             return
@@ -1120,11 +1137,14 @@ class CapNhatWebTab(QWidget):
         self.refresh_auto_sources()
         now = datetime.now().strftime("%H:%M:%S")
         if result["ok"]:
-            if publish_data.import_shared_data_json():
+            imported = publish_data.import_shared_data_json()
+            if imported:
                 self.log.append(f"[Dữ liệu chung {now}] Đã lấy dữ liệu mới nhất (data.json) từ máy khác.")
             self.lbl_data_sync.setText(f"✓ Dữ liệu chung đã đồng bộ lúc {now}.")
-            # XML giáo viên/xe có thể vừa đổi - cho các tab khác nạp lại.
-            self.data_published.emit()
+            # XML giáo viên/xe có thể vừa đổi - cho các tab khác nạp lại
+            # (lần tự lấy định kỳ: chỉ khi thật sự có dữ liệu mới).
+            if not self._data_sync_auto or imported or result.get("changed"):
+                self.data_published.emit()
         else:
             self.lbl_data_sync.setText(f"⚠ Đồng bộ dữ liệu chung lỗi lúc {now} - xem chi tiết bên dưới.")
         self.log.append(f"[Dữ liệu chung {now}] {result['message']}")

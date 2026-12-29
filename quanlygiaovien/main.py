@@ -2,14 +2,11 @@ import json
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QHBoxLayout,
     QMainWindow,
-    QMessageBox,
-    QPushButton,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -33,12 +30,15 @@ from tab_tra_cuu_xe import TraCuuXeTab
 APP_DIR = app_dir()
 DATA_JSON = APP_DIR / "data.json"
 
+# Không còn nút "Lấy dữ liệu mới nhất" - app tự lấy lúc mở (main()) và cứ 10
+# phút tự lấy lại 1 lần (MainWindow._auto_sync), giống app cấp xăng.
+_SYNC_INTERVAL_MS = 10 * 60 * 1000
+
 
 class _SyncWorker(QThread):
     """Chạy git_publish.sync_from_remote() ở thread riêng để không treo UI
-    (xem MainWindow._on_sync_clicked) - best-effort lúc mở app đã có sẵn,
-    nút này cho người dùng chủ động bấm lại giữa chừng + thấy rõ kết quả
-    thay vì âm thầm bỏ qua lỗi như lúc khởi động."""
+    (xem MainWindow._auto_sync - tự lấy định kỳ, lỗi mạng thì im lặng bỏ
+    qua, lần sau thử lại)."""
 
     finished_result = Signal(bool, str)
 
@@ -74,20 +74,9 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_lich_hoc, "LỊCH HỌC")
         tabs.addTab(self.tab_ket_qua_sat_hach, "KẾT QUẢ SÁT HẠCH")
 
-        # Nút lấy ngay_hoc_overrides.json (ngày bắt đầu/kết thúc gán tay) +
-        # các file công khai khác mới nhất từ máy khác/GitHub - bổ sung cho
-        # việc tự lấy lúc mở app (xem main(): đã làm nhưng âm thầm bỏ qua
-        # lỗi) để người dùng chủ động bấm lại giữa chừng và thấy rõ kết quả.
-        self.btn_sync = QPushButton("🔄 Lấy dữ liệu mới nhất")
-        self.btn_sync.clicked.connect(self._on_sync_clicked)
-        top_row = QHBoxLayout()
-        top_row.addStretch()
-        top_row.addWidget(self.btn_sync)
-
         central = QWidget()
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(8, 6, 8, 8)
-        central_layout.addLayout(top_row)
         central_layout.addWidget(tabs)
         self.setCentralWidget(central)
 
@@ -105,51 +94,36 @@ class MainWindow(QMainWindow):
             )
         )
 
-    def _on_sync_clicked(self):
-        self.btn_sync.setEnabled(False)
-        self.btn_sync.setText("Đang lấy dữ liệu...")
+        # Tự lấy dữ liệu mới nhất định kỳ (lúc mở app đã lấy trong main()).
+        self._sync_worker = None
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setInterval(_SYNC_INTERVAL_MS)
+        self._sync_timer.timeout.connect(self._auto_sync)
+        self._sync_timer.start()
+
+    def _auto_sync(self):
+        """Âm thầm lấy về (1) ngày học gán tay/tên GV sửa tay... từ GitHub
+        (git_publish) và (2) thư mục dữ liệu chung DuLieuGTCC. Chỉ nạp lại các
+        tab khi thật sự có dữ liệu mới (không làm mất dòng đang chọn/bộ lọc
+        mỗi 10 phút)."""
+        self.tab_cap_nhat_web.start_data_sync(push=False, reason="Tự động lấy dữ liệu", auto=True)
+        if self._sync_worker is not None and self._sync_worker.isRunning():
+            return
+        self._ngay_hoc_truoc = _read_bytes(publish_data.NGAY_HOC_OVERRIDES_FILE)
         self._sync_worker = _SyncWorker()
-        self._sync_worker.finished_result.connect(self._on_sync_done)
+        self._sync_worker.finished_result.connect(self._on_auto_sync_done)
         self._sync_worker.start()
 
-    def _on_sync_done(self, ok, message):
-        self.btn_sync.setEnabled(True)
-        self.btn_sync.setText("🔄 Lấy dữ liệu mới nhất")
-        if ok:
-            # Nạp lại data.json từ đĩa (reset về đúng dữ liệu Excel gốc,
-            # tu_ngay/den_ngay rỗng nếu Excel không có) RỒI MỚI áp override -
-            # không được áp thẳng lên self.model.courses đang dùng dở, vì nếu
-            # khóa đó đã được fallback điền 1 lần trong phiên này rồi thì
-            # "if not c.get('tu_ngay')" sẽ chặn, không cho ngày MỚI (đã được
-            # người khác sửa lại cho đúng) ghi đè ngày CŨ đang hiển thị.
-            dsgv_file = publish_data.load_data_sources().get("dsgv_file") or ""
-            dsgv = roster_xml.parse_dsgv(dsgv_file) if dsgv_file and Path(dsgv_file).exists() else {}
-            self.model.reload(dsgv)
-            publish_data.apply_ngay_hoc_overrides_fallback(self.model.courses)
-            self.tab_tra_cuu.refresh()
-            self.tab_phan_xe.refresh()
-            self.tab_tra_cuu_xe.refresh()
-            self.tab_lich_hoc.refresh()
-            self.tab_danh_sach_gv.refresh()
-            self.tab_ket_qua_sat_hach.refresh()
-            QMessageBox.information(
-                self, "Hoàn tất",
-                "Đã lấy dữ liệu mới nhất (ngày học gán tay, tên GV sửa tay...) "
-                "từ máy khác/GitHub về.\n\n"
-                "File dữ liệu đã tải về (đã áp dụng ngay):\n"
-                f"{publish_data.NGAY_HOC_OVERRIDES_FILE}\n\n"
-                "File đã tải về nhưng chỉ có hiệu lực sau lần \"Cập nhật && "
-                "Đăng lên web\" kế tiếp:\n"
-                f"{publish_data.TEN_GV_OVERRIDES_FILE}\n"
-                f"{publish_data.LICH_HOC_OVERRIDES_FILE}",
-            )
-        else:
-            QMessageBox.warning(
-                self, "Không lấy được dữ liệu mới",
-                "Có thể do mất mạng hoặc có xung đột dữ liệu. Chi tiết:\n" + message,
-            )
+    def _on_auto_sync_done(self, ok, _message):
+        # Lỗi mạng... thì im lặng - 10 phút sau tự thử lại.
+        if ok and _read_bytes(publish_data.NGAY_HOC_OVERRIDES_FILE) != self._ngay_hoc_truoc:
+            self._on_data_published()
 
     def _on_data_published(self):
+        # Nạp lại data.json từ đĩa (reset về đúng dữ liệu Excel gốc,
+        # tu_ngay/den_ngay rỗng nếu Excel không có) RỒI MỚI áp override -
+        # không áp thẳng lên self.model.courses đang dùng dở (khóa đã được
+        # fallback điền 1 lần sẽ chặn ngày MỚI người khác vừa sửa lại).
         dsgv_file = publish_data.load_data_sources().get("dsgv_file") or ""
         dsgv = roster_xml.parse_dsgv(dsgv_file) if dsgv_file and Path(dsgv_file).exists() else {}
         self.model.reload(dsgv)
@@ -160,6 +134,13 @@ class MainWindow(QMainWindow):
         self.tab_lich_hoc.refresh()
         self.tab_danh_sach_gv.refresh()
         self.tab_ket_qua_sat_hach.refresh()
+
+
+def _read_bytes(path):
+    try:
+        return Path(path).read_bytes()
+    except OSError:
+        return None
 
 
 def main():

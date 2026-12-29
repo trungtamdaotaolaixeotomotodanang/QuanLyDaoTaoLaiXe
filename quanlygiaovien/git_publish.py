@@ -3,8 +3,10 @@
 Người dùng không cần biết git: hàm push_public_data() tự làm mọi thứ,
 chỉ commit/push đúng những file được phép public (xem .gitignore).
 """
+import functools
 import subprocess
 import sys
+import threading
 
 from runtime_paths import app_dir
 
@@ -35,6 +37,21 @@ FILES_TO_PUBLISH = [
 _CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
+# Các thao tác git chạy ở nhiều thread (đăng web, gán ngày học, thêm ảnh...
+# và tự lấy dữ liệu định kỳ 10 phút - xem main.py) - khóa để không 2 lệnh
+# fetch/rebase/commit/push chạy chồng lên nhau (vướng .git/index.lock).
+# RLock vì push_public_data gọi lại sync_from_remote bên trong.
+_git_lock = threading.RLock()
+
+
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _git_lock:
+            return fn(*args, **kwargs)
+    return wrapper
+
+
 def _run(args):
     return subprocess.run(
         ["git", *args],
@@ -47,6 +64,7 @@ def _run(args):
     )
 
 
+@_locked
 def sync_from_remote():
     """Kéo về + rebase commit cục bộ (nếu có) lên trên bản mới nhất trên
     GitHub - để biết/dùng dữ liệu mà máy khác vừa đăng, và để lần push sau
@@ -73,6 +91,7 @@ def sync_from_remote():
     return True, ""
 
 
+@_locked
 def push_public_data(commit_message):
     """Trả về (ok: bool, message: str)."""
     existing = [f for f in FILES_TO_PUBLISH if (REPO_ROOT / f).exists()]
