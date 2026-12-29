@@ -3,6 +3,9 @@
 - Theo khoảng thời gian: khóa có ngày bắt đầu / ngày kết thúc (người dùng
   chọn) nằm trong khoảng Từ ngày - Đến ngày.
 - Theo giáo viên: tick chọn 1 hoặc nhiều giáo viên.
+- Theo kỳ tốt nghiệp: tick chọn 1 hoặc nhiều kỳ (Ngày TN trong file kết quả
+  thi tốt nghiệp - KHÔNG phải kỳ sát hạch) + lọc kết quả Đạt/Trượt/Vắng -
+  chỉ xuất học viên thi các kỳ đó.
 
 options() -> dict dùng cho TraCuuTab._write_report (xem course_in_range)."""
 from datetime import date, timedelta
@@ -28,8 +31,9 @@ from PySide6.QtWidgets import (
 )
 
 from data_model import DataModel
+from exam_extras import KET_QUA_CHOICES, TAT_CA
 
-MODE_ALL, MODE_TIME, MODE_TEACHER = "all", "time", "teacher"
+MODE_ALL, MODE_TIME, MODE_TEACHER, MODE_KY = "all", "time", "teacher", "ky"
 
 # (nhãn, khóa) - cách so khoảng thời gian với ngày của khóa.
 THEO_NGAY = [
@@ -87,11 +91,14 @@ def course_in_range(tu_ngay, den_ngay, tu, den, theo):
 
 
 class ReportExportDialog(QDialog):
-    def __init__(self, teachers, parent=None):
+    def __init__(self, teachers, parent=None, ky_choices=None):
+        """ky_choices: [(nhãn, kỳ)] từ exam_extras.ky_choices - None = kết
+        quả thi đang tải (chưa chọn theo kỳ được)."""
         super().__init__(parent)
         self.setWindowTitle("Xuất báo cáo")
-        self.resize(520, 560)
+        self.resize(560, 720)
         self._teachers = list(teachers)
+        self._ky_choices = list(ky_choices or [])
 
         v = QVBoxLayout(self)
         v.addWidget(QLabel("Chọn phạm vi dữ liệu cần xuất (mỗi giáo viên 1 sheet, "
@@ -101,7 +108,10 @@ class ReportExportDialog(QDialog):
         self.rb_all = QRadioButton("Tất cả khóa học")
         self.rb_time = QRadioButton("Theo khoảng thời gian")
         self.rb_teacher = QRadioButton("Theo giáo viên")
-        for i, rb in enumerate((self.rb_all, self.rb_time, self.rb_teacher)):
+        self.rb_ky = QRadioButton("Theo kỳ tốt nghiệp" if ky_choices is not None
+                                  else "Theo kỳ tốt nghiệp (đang tải kết quả thi... mở lại sau ít giây)")
+        self.rb_ky.setEnabled(bool(self._ky_choices))
+        for i, rb in enumerate((self.rb_all, self.rb_time, self.rb_teacher, self.rb_ky)):
             self.grp.addButton(rb, i)
 
         v.addWidget(self.rb_all)
@@ -161,6 +171,37 @@ class ReportExportDialog(QDialog):
         tv.addWidget(self.lbl_count)
         v.addWidget(self.box_teacher, 1)
 
+        # ---- kỳ tốt nghiệp ----
+        v.addWidget(self.rb_ky)
+        self.box_ky = QWidget()
+        kv = QVBoxLayout(self.box_ky)
+        kv.setContentsMargins(24, 0, 0, 0)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Kết quả:"))
+        self.cbo_loai = QComboBox()
+        self.cbo_loai.addItems(KET_QUA_CHOICES)
+        row.addWidget(self.cbo_loai)
+        row.addStretch(1)
+        btn_all = QPushButton("Chọn hết")
+        btn_all.clicked.connect(lambda: self._check_ky(True))
+        btn_none = QPushButton("Bỏ chọn")
+        btn_none.clicked.connect(lambda: self._check_ky(False))
+        row.addWidget(btn_all)
+        row.addWidget(btn_none)
+        kv.addLayout(row)
+        self.lst_ky = QListWidget()
+        for label, ky in self._ky_choices:
+            it = QListWidgetItem(label)
+            it.setData(Qt.UserRole, ky)
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Unchecked)
+            self.lst_ky.addItem(it)
+        self.lst_ky.itemChanged.connect(self._update_ky_count)
+        kv.addWidget(self.lst_ky, 1)
+        self.lbl_ky_count = QLabel("")
+        kv.addWidget(self.lbl_ky_count)
+        v.addWidget(self.box_ky, 1)
+
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText("Xuất...")
         buttons.button(QDialogButtonBox.Cancel).setText("Hủy")
@@ -172,6 +213,7 @@ class ReportExportDialog(QDialog):
         self.rb_all.setChecked(True)
         self._on_preset(self.cbo_preset.currentText())
         self._update_count()
+        self._update_ky_count()
         self._sync_enabled()
 
     @staticmethod
@@ -199,6 +241,33 @@ class ReportExportDialog(QDialog):
     def _sync_enabled(self):
         self.box_time.setEnabled(self.rb_time.isChecked())
         self.box_teacher.setEnabled(self.rb_teacher.isChecked())
+        self.box_ky.setEnabled(self.rb_ky.isChecked())
+
+    def preselect_ky(self, ky):
+        """Tab đang lọc theo 1 kỳ -> chọn sẵn kỳ đó."""
+        for i in range(self.lst_ky.count()):
+            it = self.lst_ky.item(i)
+            if it.data(Qt.UserRole) == ky:
+                it.setCheckState(Qt.Checked)
+                self.lst_ky.scrollToItem(it)
+                self.rb_ky.setChecked(True)
+
+    def _check_ky(self, checked):
+        state = Qt.Checked if checked else Qt.Unchecked
+        self.lst_ky.blockSignals(True)
+        for i in range(self.lst_ky.count()):
+            self.lst_ky.item(i).setCheckState(state)
+        self.lst_ky.blockSignals(False)
+        self._update_ky_count()
+
+    def selected_ky(self):
+        return [
+            self.lst_ky.item(i).data(Qt.UserRole) for i in range(self.lst_ky.count())
+            if self.lst_ky.item(i).checkState() == Qt.Checked
+        ]
+
+    def _update_ky_count(self, *_):
+        self.lbl_ky_count.setText(f"Đã chọn {len(self.selected_ky())}/{len(self._ky_choices)} kỳ.")
 
     def _on_search(self, text):
         needle = _fold(text)
@@ -232,6 +301,9 @@ class ReportExportDialog(QDialog):
         if self.rb_teacher.isChecked() and not self.selected_teachers():
             QMessageBox.warning(self, "Chưa chọn giáo viên", "Tick chọn ít nhất 1 giáo viên.")
             return
+        if self.rb_ky.isChecked() and not self.selected_ky():
+            QMessageBox.warning(self, "Chưa chọn kỳ", "Tick chọn ít nhất 1 kỳ tốt nghiệp.")
+            return
         self.accept()
 
     def options(self):
@@ -244,4 +316,6 @@ class ReportExportDialog(QDialog):
             }
         if self.rb_teacher.isChecked():
             return {"mode": MODE_TEACHER, "teachers": self.selected_teachers()}
+        if self.rb_ky.isChecked():
+            return {"mode": MODE_KY, "ky": self.selected_ky(), "loai": self.cbo_loai.currentText() or TAT_CA}
         return {"mode": MODE_ALL}

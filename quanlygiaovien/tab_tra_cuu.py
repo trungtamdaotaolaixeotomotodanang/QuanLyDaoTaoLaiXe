@@ -30,7 +30,7 @@ import publish_data
 import report_export_dialog
 from exam_extras import exam_extra_values, load_exam_extras
 from data_model import DataModel, _parse_date
-from report_export_dialog import MODE_TEACHER, MODE_TIME, ReportExportDialog
+from report_export_dialog import MODE_KY, MODE_TEACHER, MODE_TIME, ReportExportDialog
 
 HOC_VIEN_COLUMNS = [
     "Stt", "Họ và tên", "Ngày sinh", "Kết quả thi", "Ngày tốt nghiệp",
@@ -101,6 +101,25 @@ _REPORT_COLUMNS = [
     "Ghi chú các lần trượt/vắng TN",
     "Kết quả sát hạch", "Ghi chú các lần thi rớt", "Địa chỉ",
 ]
+
+
+# Chỉ khi xuất "Theo kỳ tốt nghiệp": cột ghi kỳ đã chọn + kết quả, chèn sau
+# "Ngày tốt nghiệp"; học viên thi kỳ đó mà không thấy trong biên chế -> sheet riêng.
+_KY_COLUMN = "Kỳ TN đã chọn (kết quả)"
+_KY_NGOAI_COLUMNS = ["Họ và tên", "Ngày sinh", "Kỳ tốt nghiệp", "Kết quả", "Nội dung", "Khóa", "Hạng"]
+
+
+def _with_ky_column(columns):
+    i = columns.index("Ngày tốt nghiệp") + 1
+    return columns[:i] + [_KY_COLUMN] + columns[i:]
+
+
+def _ky_text(recs):
+    return "; ".join(
+        f"{r['ky'] or '?'}: {r['loai']}"
+        + (f" ({r['noi_dung']})" if r.get("noi_dung") and r["loai"] != "Đạt" else "")
+        for r in recs
+    )
 
 
 _BAO_LUU_COLUMNS = [
@@ -725,11 +744,19 @@ class TraCuuTab(QWidget):
 
     # ---------------- xuất báo cáo ----------------
     def _on_export(self):
-        dlg = ReportExportDialog(self.model.all_teachers(), self)
+        ky_choices = exam_extras.ky_choices(self._extras) if self._extras is not None else None
+        dlg = ReportExportDialog(self.model.all_teachers(), self, ky_choices=ky_choices)
+        if self._active and self._active[0] == "ky" and self.cbo_ky.currentData() is not None:
+            dlg.preselect_ky(self.cbo_ky.currentData())
         if dlg.exec() != ReportExportDialog.Accepted:
             return
         opts = dlg.options()
-        if opts["mode"] == MODE_TIME:
+        if opts["mode"] == MODE_KY:
+            if len(opts["ky"]) == 1:
+                pham_vi = "_KyTN_" + re.sub(r"[^\w]+", "", opts["ky"][0] or "khongro")
+            else:
+                pham_vi = f"_{len(opts['ky'])}KyTN"
+        elif opts["mode"] == MODE_TIME:
             pham_vi = f"_{opts['tu'].strftime('%Y%m%d')}-{opts['den'].strftime('%Y%m%d')}"
         elif opts["mode"] == MODE_TEACHER and len(opts["teachers"]) == 1:
             pham_vi = "_" + re.sub(r"[^\w]+", "_", opts["teachers"][0], flags=re.UNICODE).strip("_")
@@ -749,6 +776,15 @@ class TraCuuTab(QWidget):
             return
         if sheet_count == 0:
             QMessageBox.warning(self, "Không có dữ liệu", "Không có khóa/học viên nào trong phạm vi đã chọn.")
+            return
+        if opts["mode"] == MODE_KY and getattr(self, "_so_ngoai_bien_che", 0):
+            show_export_done(
+                self,
+                f"Đã xuất báo cáo theo kỳ tốt nghiệp ({sheet_count} giáo viên, {so_bao_luu} học viên "
+                f"bảo lưu).\nCó {self._so_ngoai_bien_che} lượt thi của học viên không tìm thấy trong "
+                f"biên chế - xem sheet \"Không có trong biên chế\".\n{path}",
+                path,
+            )
             return
         show_export_done(
             self, f"Đã xuất báo cáo ({sheet_count} giáo viên, {so_bao_luu} học viên bảo lưu):\n{path}", path,
@@ -792,6 +828,16 @@ class TraCuuTab(QWidget):
         extras = self._extras or load_exam_extras(self.model)
 
         teachers = opts["teachers"] if opts["mode"] == MODE_TEACHER else self.model.all_teachers()
+        # Theo kỳ tốt nghiệp: key học viên -> các lần thi ở các kỳ đã chọn.
+        ky_map = None
+        if opts["mode"] == MODE_KY:
+            ky_map = {}
+            for ky in opts["ky"]:
+                for rec in exam_extras.records_of_ky(extras, ky, opts.get("loai") or exam_extras.TAT_CA):
+                    ky_map.setdefault(rec["key"], []).append(rec)
+        columns = _with_ky_column(_REPORT_COLUMNS) if ky_map is not None else _REPORT_COLUMNS
+        bl_columns = _with_ky_column(_BAO_LUU_COLUMNS) if ky_map is not None else _BAO_LUU_COLUMNS
+        keys_written = set()
         bao_luu = []  # [(row, hv)] - không trùng (1 học viên thuộc đúng 1 nhóm)
         bao_luu_seen = set()
         table_idx = 0
@@ -802,8 +848,7 @@ class TraCuuTab(QWidget):
             table_idx += 1
             idx = table_idx
             rows = sorted(rows, key=lambda r: (r["ma_khoa"], r["xe"]))
-            ws = wb.create_sheet(_safe_sheet_name(teacher, used_names))
-            ws.append(_REPORT_COLUMNS)
+            out_rows = []
             for r in rows:
                 xe = f"{r['xe']} ({r['ca']})" if r.get("ca") else r["xe"]
                 course_cols = [
@@ -812,9 +857,14 @@ class TraCuuTab(QWidget):
                 ]
                 hoc_vien = r["group"].get("hoc_vien", [])
                 if not hoc_vien:
-                    ws.append(course_cols + [""] * (len(_REPORT_COLUMNS) - len(course_cols)))
+                    if ky_map is None:
+                        out_rows.append(course_cols + [""] * (len(columns) - len(course_cols)))
                     continue
                 for hv in hoc_vien:
+                    key = exam_extras.student_key(hv)
+                    if ky_map is not None and key not in ky_map:
+                        continue
+                    keys_written.add(key)
                     if _la_bao_luu(hv) and id(hv) not in bao_luu_seen:
                         bao_luu_seen.add(id(hv))
                         bao_luu.append((r, hv))
@@ -824,13 +874,21 @@ class TraCuuTab(QWidget):
                         hv_course_cols = [old[0], old[1]] + course_cols[2:]
                     else:
                         hv_course_cols = course_cols
-                    ws.append(hv_course_cols + [
+                    out_rows.append(hv_course_cols + [
                         hv.get("ho_ten", ""), hv.get("ngay_sinh", ""),
                         hv.get("ghi_chu", ""), hv.get("ket_qua_thi", ""),
                         hv.get("ngay_tot_nghiep", ""),
+                        *([_ky_text(ky_map[key])] if ky_map is not None else []),
                         *exam_extra_values(hv, extras),
                         hv.get("dia_chi", ""),
                     ])
+            if not out_rows:
+                table_idx -= 1
+                continue
+            ws = wb.create_sheet(_safe_sheet_name(teacher, used_names))
+            ws.append(columns)
+            for row in out_rows:
+                ws.append(row)
             # Tên bảng KHÔNG được giống địa chỉ ô ("Tbl1" = ô cột TBL dòng 1)
             # - nếu giống, Excel báo file lỗi và phải "Repair" khi mở.
             _add_filter_table(ws, f"BangGV_{idx}", idx)
@@ -841,7 +899,7 @@ class TraCuuTab(QWidget):
 
         # Sheet CUỐI: học viên bảo lưu trong phạm vi đã chọn.
         ws = wb.create_sheet(_safe_sheet_name("HV bảo lưu", used_names))
-        ws.append(_BAO_LUU_COLUMNS)
+        ws.append(bl_columns)
         bao_luu.sort(key=lambda x: (x[0]["ma_khoa"], x[0]["giao_vien"], x[1].get("stt") or 0))
         for r, hv in bao_luu:
             xe = f"{r['xe']} ({r['ca']})" if r.get("ca") else r["xe"]
@@ -850,6 +908,7 @@ class TraCuuTab(QWidget):
                 r["ma_khoa"], r["lop"], r["tu_ngay"], r["den_ngay"], r["giao_vien"], xe,
                 self._khoa_hoc_lai(hv, r["course"]),
                 hv.get("ket_qua_thi", ""), hv.get("ngay_tot_nghiep", ""),
+                *([_ky_text(ky_map[exam_extras.student_key(hv)])] if ky_map is not None else []),
                 *exam_extra_values(hv, extras),
                 hv.get("dia_chi", ""),
             ])
@@ -857,6 +916,21 @@ class TraCuuTab(QWidget):
             ws.append(["(Không có học viên bảo lưu trong phạm vi đã chọn)"])
         else:
             _add_filter_table(ws, "BangBaoLuu", table_idx + 1)
+
+        # Theo kỳ: học viên thi kỳ đó nhưng không thấy trong biên chế (data.json).
+        self._so_ngoai_bien_che = 0
+        if ky_map is not None:
+            ngoai = [rec for key, recs in ky_map.items() if key not in keys_written for rec in recs]
+            self._so_ngoai_bien_che = len(ngoai)
+            if ngoai:
+                ws = wb.create_sheet(_safe_sheet_name("Không có trong biên chế", used_names))
+                ws.append(_KY_NGOAI_COLUMNS)
+                ngoai.sort(key=lambda r: (r["ky"] or "", r["khoa"] or "", r["ho_ten"] or ""))
+                for rec in ngoai:
+                    ws.append([rec.get("ho_ten", ""), rec.get("ngay_sinh", ""), rec.get("ky", ""),
+                               rec.get("loai", ""), rec.get("noi_dung", ""), rec.get("khoa", ""),
+                               rec.get("hang", "")])
+                _add_filter_table(ws, "BangNgoaiBienChe", table_idx + 2)
 
         wb.save(path)
         return sheet_count, len(bao_luu)
