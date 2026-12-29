@@ -3629,6 +3629,21 @@
       "so_phieu_count": 12,
       "ghi_chu": "",
       "phan_loai_so": "50 lít"
+    },
+    {
+      "id": "68d9382f7bdc4019b94c4d254c3f030d",
+      "giao_vien": "Lê Bá Kiệt",
+      "ma_khoa": "48002K262052",
+      "lop": "C1K0926",
+      "xe": "43C15844",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "1,2,3,4,5,6,7,8,9,10",
+      "mat_hang": "Dầu 0.05S",
+      "so_luong": 500.0,
+      "so_luong_text": "10x50",
+      "so_phieu_count": 10,
+      "ghi_chu": "",
+      "phan_loai_so": "50 lít"
     }
   ]
 }
