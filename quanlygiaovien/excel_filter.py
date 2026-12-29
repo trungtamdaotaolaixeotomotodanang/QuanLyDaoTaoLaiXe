@@ -181,6 +181,10 @@ class FilterHeaderView(QHeaderView):
         if idx < 0:
             return -1
         rect = QRect(self.sectionViewportPosition(idx), 0, self.sectionSize(idx), self.height())
+        # Chừa ~5px sát mép phải ô cho việc KÉO đổi độ rộng cột (ui_sizes.py) -
+        # trước đây vùng bấm nút ▼ lấn ra tận mép nên không kéo cột được.
+        if pos.x() > rect.right() - 5:
+            return -1
         return idx if self._btn_rect(rect).adjusted(-3, -4, 3, 4).contains(pos) else -1
 
     def mousePressEvent(self, event):

@@ -18,6 +18,7 @@ from cap_xang_model import CapXangModel
 from export_phieu_panel import ExportPhieuPanel
 from runtime_paths import app_dir
 import so_cap_xang
+import ui_sizes
 from so_cap_xang_panel import SoCapXangPanel
 from style import apply_style
 from tab_cap_xang import CapXangTab
@@ -324,6 +325,7 @@ class MainWindow(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+    ui_sizes.install(app, "QuanLyCapXang")  # kéo đổi cỡ bảng/cột + nhớ cho lần sau
     apply_style(app)
 
     model = CapXangModel(CAP_XANG_DATA_JSON)

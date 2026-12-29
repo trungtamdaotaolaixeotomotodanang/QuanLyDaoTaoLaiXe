@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 import git_publish
 import publish_data
+import ui_sizes
 import roster_xml
 from data_model import DataModel
 from login_dialog import LoginDialog
@@ -145,6 +146,7 @@ def _read_bytes(path):
 
 def main():
     app = QApplication(sys.argv)
+    ui_sizes.install(app, "QuanLyGiaoVien")  # kéo đổi cỡ bảng/cột + nhớ cho lần sau
     apply_style(app)
 
     if LoginDialog().exec() != QDialog.Accepted:
