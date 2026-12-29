@@ -3704,6 +3704,21 @@
       "so_phieu_count": 5,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "9b3d3ec5144646f88fddf0b10da45da3",
+      "giao_vien": "Đinh Văn Thảo",
+      "ma_khoa": "48002K262069",
+      "lop": "NHCEK1526,C-CE",
+      "xe": "43B19466",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "11,12,13,14,16,17,18,19,20",
+      "mat_hang": "Dầu 0.05S",
+      "so_luong": 450.0,
+      "so_luong_text": "9x50",
+      "so_phieu_count": 9,
+      "ghi_chu": "",
+      "phan_loai_so": "50 lít"
     }
   ]
 }
