@@ -6,7 +6,7 @@ cho các lần mở sau (QSettings - registry Windows, riêng từng máy):
   dung. Chuột phải tiêu đề -> "Đặt lại độ rộng cột mặc định" (bảng nào đã có
   menu chuột phải riêng thì bấm đúp dải kéo chiều cao bên dưới để đặt lại).
 - Chiều cao bảng: kéo dải mỏng ở MÉP DƯỚI bảng (con trỏ đổi thành mũi tên
-  lên/xuống). Bấm đúp dải đó = về chiều cao mặc định (và độ rộng cột mặc
+  lên/xuống) - kéo to tối đa tới khi hiện ĐỦ mọi dòng. Bấm đúp dải đó = về chiều cao mặc định (và độ rộng cột mặc
   định). Bảng nằm trong khung chia (QSplitter) thì kéo thanh chia - vị trí
   thanh chia cũng được nhớ.
 
@@ -260,13 +260,19 @@ class _HeightGrip(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self._start = (event.globalPosition().y(), self.view.height())
+            # Kéo to tối đa = vừa hiện đủ mọi dòng (tính 1 lần lúc bấm).
+            cap = _content_height(self.view)
+            if cap is not None:
+                cap = max(cap, self.view.height(), _MIN_H)
+            self._start = (event.globalPosition().y(), self.view.height(), cap)
 
     def mouseMoveEvent(self, event):
         if self._start is None:
             return
-        y0, h0 = self._start
+        y0, h0, cap = self._start
         h = max(_MIN_H, int(h0 + event.globalPosition().y() - y0))
+        if cap is not None:
+            h = min(h, cap)
         self.owner.set_height(h)
 
     def mouseReleaseEvent(self, event):
@@ -278,6 +284,27 @@ class _HeightGrip(QWidget):
     def mouseDoubleClickEvent(self, event):
         self._start = None
         self.owner.reset()
+
+
+def _content_height(view):
+    """Chiều cao vừa đủ hiện MỌI dòng đang hiện của bảng/danh sách (cộng
+    tiêu đề cột, thanh cuộn ngang, viền) - None nếu không tính được."""
+    model = view.model()
+    if model is None:
+        return None
+    n = model.rowCount()
+    if isinstance(view, QTableView):
+        rows = sum(view.rowHeight(r) for r in range(n) if not view.isRowHidden(r))
+        header = view.horizontalHeader()
+        rows += header.height() if header.isVisible() else 0
+    elif isinstance(view, QTreeView):
+        return None  # cây mở/đóng nhánh - không giới hạn
+    else:
+        rows = sum(view.sizeHintForRow(r) for r in range(n) if not view.isRowHidden(r))
+        rows += 2 * getattr(view, "spacing", lambda: 0)() * n
+    hbar = view.horizontalScrollBar()
+    rows += hbar.sizeHint().height() if hbar.isVisible() else 0
+    return rows + 2 * view.frameWidth() + 2
 
 
 class _ViewSizes:

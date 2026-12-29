@@ -76,7 +76,8 @@ class _FileListPicker(QGroupBox):
         self.lst = QListWidget()
         self.lst.setFixedHeight(90)
         self.lst.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.lst.setToolTip("Bấm đúp vào 1 file để mở lên kiểm tra.")
+        self.lst.setToolTip("Bấm đúp vào 1 file để mở lên kiểm tra.\n"
+                            "Kéo mép dưới khung lên/xuống để thu nhỏ/mở rộng (tối đa hiện đủ danh sách).")
         self.lst.itemDoubleClicked.connect(self._on_open_item)
         layout.addWidget(self.lst)
 
