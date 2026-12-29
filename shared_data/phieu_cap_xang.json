@@ -3749,6 +3749,21 @@
       "so_phieu_count": 10,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "f44d40fd530441ffb6fe824c4fbdf85b",
+      "giao_vien": "Nguyễn Hữu Bin",
+      "ma_khoa": "48002K262057",
+      "lop": "BK1026",
+      "xe": "43A29325",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "85,86,87,88,89,90",
+      "mat_hang": "Xăng",
+      "so_luong": 180.0,
+      "so_luong_text": "6X30",
+      "so_phieu_count": 6,
+      "ghi_chu": "",
+      "phan_loai_so": "30 lít"
     }
   ]
 }
