@@ -55,7 +55,7 @@ class _LichHocDetailDialog(QDialog):
         self.lich_hoc_tab = lich_hoc_tab
         self._worker = None
         self.setWindowTitle("Thông tin chi tiết - Lịch học thực hành")
-        self.resize(760, 480)
+        self.resize(1050, 560)
         self.setWindowFlags(self.windowFlags() | Qt.WindowMaximizeButtonHint)
 
         layout = QVBoxLayout(self)
@@ -75,11 +75,11 @@ class _LichHocDetailDialog(QDialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.table.verticalHeader().setVisible(False)
+        # Mọi cột kéo đổi độ rộng được (kéo mép tiêu đề cột; app nhớ cho lần
+        # sau - ui_sizes.py). Mặc định co vừa nội dung (tên file đầy đủ).
         header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setStretchLastSection(False)
         layout.addWidget(self.table, 1)
 
         btn_row = QHBoxLayout()
@@ -91,6 +91,7 @@ class _LichHocDetailDialog(QDialog):
         layout.addLayout(btn_row)
 
         self._reload_table()
+        self.table.resizeColumnsToContents()
         self.table.setSortingEnabled(True)
 
     def _reload_table(self):
@@ -106,6 +107,7 @@ class _LichHocDetailDialog(QDialog):
             item_lop = QTableWidgetItem(lop)
             ten_file = Path(pdf_path).name if pdf_path else "(chưa có file lịch học khớp)"
             item_file = QTableWidgetItem(ten_file)
+            item_file.setToolTip(str(pdf_path) if pdf_path else ten_file)
             action = self._build_action(ma_khoa, pdf_path)
             if not pdf_path:
                 # Khóa chưa có file lịch học khớp - bôi đỏ cả dòng để dễ nhận ra.
