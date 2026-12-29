@@ -3674,6 +3674,21 @@
       "so_phieu_count": 2,
       "ghi_chu": "",
       "phan_loai_so": "25 lít"
+    },
+    {
+      "id": "83574f3603e94b87986e1d5659fa370f",
+      "giao_vien": "Nguyễn Đức Ngự",
+      "ma_khoa": "48002K262051",
+      "lop": "B.01K1026",
+      "xe": "43A87749",
+      "ngay_cap": "29/12/2026",
+      "so_phieu": "96,97,98",
+      "mat_hang": "Xăng",
+      "so_luong": 75.0,
+      "so_luong_text": "3x25",
+      "so_phieu_count": 3,
+      "ghi_chu": "",
+      "phan_loai_so": "25 lít"
     }
   ]
 }
