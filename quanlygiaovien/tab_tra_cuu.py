@@ -138,7 +138,8 @@ def _fold(text):
     return " ".join(DataModel._fold(text or "").split())
 
 
-_HIT_BG = QColor("#fff3b0")  # nền vàng: học viên khớp tìm kiếm / kỳ đang lọc
+_HIT_BG = QColor("#fff3b0")
+_LECH_BG = QColor("#ffd8a8")  # nền cam: ngày sinh lệch file kết quả thi (vẫn ghép)  # nền vàng: học viên khớp tìm kiếm / kỳ đang lọc
 _FOLD_ROLE = Qt.ItemDataRole.UserRole + 1  # tên học viên đã bỏ dấu - để lọc gợi ý
 
 
@@ -700,12 +701,16 @@ class TraCuuTab(QWidget):
                 *[str(v) for v in extra], hv.get("dia_chi", ""),
             ]
             hit = bool(self._student_needle and self._student_needle(hv))
+            canh_bao = exam_extras.canh_bao_ngay_sinh(hv, self._extras) if self._extras else ""
             for col, val in enumerate(values):
                 item = QTableWidgetItem(val)
                 if col == 0:
                     item.setData(Qt.ItemDataRole.UserRole, row)  # chỉ số trong group["hoc_vien"]
                 if hit:  # học viên khớp tìm kiếm / thi kỳ đang lọc
                     item.setBackground(_HIT_BG)
+                if canh_bao and col == 2:  # ngày sinh lệch file kết quả thi
+                    item.setBackground(_LECH_BG)
+                    item.setToolTip(canh_bao)
                 self.tbl_hoc_vien.setItem(row, col, item)
         self.tbl_hoc_vien.setSortingEnabled(True)
         self.tbl_hoc_vien.resizeColumnsToContents()

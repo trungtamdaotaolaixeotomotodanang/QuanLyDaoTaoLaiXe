@@ -174,6 +174,51 @@ def build_student_index(courses):
     return index
 
 
+def _ngay_sinh_gan_giong(a, b):
+    """2 ngày sinh dd/mm/yyyy chỉ lệch tối đa 2 chữ số (gõ nhầm, vd 20/08 - 28/08)."""
+    return len(a) == len(b) == 10 and sum(x != y for x, y in zip(a, b)) <= 2
+
+
+def ghep_lech_ngay_sinh(exam_keys, roster_keys):
+    """Học viên trong file kết quả thi KHÔNG khớp đúng (họ tên, ngày sinh) với
+    biên chế -> tìm học viên biên chế CÙNG họ tên, ngày sinh lệch tối đa 2 chữ
+    số (gõ nhầm 1 bên). Chỉ ghép khi chắc: đúng 1 người biên chế như vậy, người
+    đó chưa tự khớp đúng với lượt thi nào, và không có lượt thi nào khác cũng
+    muốn ghép vào người đó. -> {key trong file: key biên chế}."""
+    exam_keys = set(exam_keys)
+    roster_keys = set(roster_keys)
+    by_name = {}
+    for k in roster_keys:
+        by_name.setdefault(k[0], []).append(k)
+    out = {}
+    for ek in exam_keys:
+        if not ek[0] or ek in roster_keys:
+            continue
+        cands = [rk for rk in by_name.get(ek[0], []) if rk not in exam_keys and _ngay_sinh_gan_giong(ek[1], rk[1])]
+        if len(cands) == 1:
+            out[ek] = cands[0]
+    dem = {}
+    for rk in out.values():
+        dem[rk] = dem.get(rk, 0) + 1
+    return {ek: rk for ek, rk in out.items() if dem[rk] == 1}
+
+
+def gan_key_bien_che(records, roster_keys):
+    """Đặt r["key"] cho các lượt thi (họ tên + ngày sinh trong file), ghép
+    lệch ngày sinh nếu có (ghep_lech_ngay_sinh) - lượt được ghép lệch có thêm
+    r["ngay_sinh_bien_che"] (ngày sinh theo biên chế) để báo cho người dùng
+    sửa lại. Gọi lại được nhiều lần (luôn tính từ họ tên + ngày sinh gốc)."""
+    goc = {id(r): student_key(r["ho_ten"], r["ngay_sinh"]) for r in records}
+    alias = ghep_lech_ngay_sinh(goc.values(), roster_keys)
+    for r in records:
+        k = goc[id(r)]
+        r["key"] = alias.get(k, k)
+        if k in alias:
+            r["ngay_sinh_bien_che"] = alias[k][1]
+        else:
+            r.pop("ngay_sinh_bien_che", None)
+
+
 def load_all(paths, courses):
     """Đọc mọi file, bỏ lượt trùng (cùng kỳ + SBD + tên - vd 1 file chép 2
     lần), ghép với biên chế xe, đánh số lần thi của từng học viên.
@@ -202,9 +247,9 @@ def load_all(paths, courses):
             records.append(r)
 
     index = build_student_index(courses)
+    gan_key_bien_che(records, index.keys())
     by_student = {}
     for r in records:
-        r["key"] = student_key(r["ho_ten"], r["ngay_sinh"])
         r["trang_thai"] = ket_qua_status(r["ket_qua"])
         r["lt"], r["h"], r["d"] = mon_status(r["lt_kq"]), mon_status(r["h_kq"]), mon_status(r["d_kq"])
         r["khoa"] = index.get(r["key"], [])

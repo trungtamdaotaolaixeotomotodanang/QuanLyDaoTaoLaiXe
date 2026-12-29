@@ -55,6 +55,10 @@ def load_exam_extras(model):
         sources.get("ket_qua_sat_hach_files", []), model.courses
     )
     tn_records, _ = ket_qua_tot_nghiep.load_ket_qua_ky(sources.get("ket_qua_thi_files", []))
+    # Ngày sinh trong file kết quả tốt nghiệp gõ lệch biên chế -> vẫn ghép.
+    ket_qua_sat_hach.gan_key_bien_che(
+        tn_records, ket_qua_sat_hach.build_student_index(model.courses).keys()
+    )
     return (
         ket_qua_sat_hach.group_by_student(kqsh_records),
         ket_qua_tot_nghiep.truot_vang_of(tn_records),
@@ -67,13 +71,36 @@ def student_key(hv):
     return ket_qua_sat_hach.student_key(hv.get("ho_ten", ""), hv.get("ngay_sinh", ""))
 
 
+def ngay_sinh_lech(hv, extras):
+    """Ngày sinh ghi trong file kết quả thi (sát hạch/tốt nghiệp) KHÁC biên
+    chế nhưng vẫn được ghép (xem ket_qua_sat_hach.ghep_lech_ngay_sinh) ->
+    danh sách các ngày sinh đó (rỗng nếu khớp đúng)."""
+    if not extras:
+        return []
+    key = student_key(hv)
+    recs = list(extras[0].get(key, [])) + list(extras[2].get(key, []))
+    return sorted({r["ngay_sinh"] for r in recs if r.get("ngay_sinh_bien_che")})
+
+
+def canh_bao_ngay_sinh(hv, extras):
+    lech = ngay_sinh_lech(hv, extras)
+    if not lech:
+        return ""
+    return (f"⚠ Ngày sinh trong file kết quả thi là {', '.join(lech)} - biên chế ghi "
+            f"{hv.get('ngay_sinh', '')}: kiểm tra và sửa lại cho đúng.")
+
+
 def exam_extra_values(hv, extras):
     """-> [ghi chú trượt/vắng TN (ghi rõ ngày từng đợt), kết quả sát hạch,
-    ghi chú các lần rớt sát hạch] của 1 học viên (rỗng nếu không có)."""
+    ghi chú các lần rớt sát hạch] của 1 học viên (rỗng nếu không có).
+    Ngày sinh lệch file kết quả -> thêm cảnh báo vào cột kết quả sát hạch."""
     kqsh_by_student, truot_vang = extras[0], extras[1]
     key = student_key(hv)
     _so_truot, _so_vang, ghi_chu_tn = ket_qua_tot_nghiep.summarize(truot_vang.get(key, []))
     ket_qua_sh, ghi_chu_rot = ket_qua_sat_hach.summarize_attempts(kqsh_by_student.get(key, []))
+    canh_bao = canh_bao_ngay_sinh(hv, extras)
+    if canh_bao:
+        ket_qua_sh = f"{ket_qua_sh} {canh_bao}".strip()
     return [ghi_chu_tn, ket_qua_sh, ghi_chu_rot]
 
 
