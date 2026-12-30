@@ -164,7 +164,6 @@ class KhoaHocTab(QWidget):
         content = QWidget()
         v = QVBoxLayout(content)
         v.addWidget(splitter)
-        content.setMinimumHeight(560)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)

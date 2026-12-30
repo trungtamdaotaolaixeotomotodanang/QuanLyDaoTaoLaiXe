@@ -56,6 +56,7 @@ class _TableExpander:
         # Vài bảng bị giới hạn chiều cao trong tab (vd bảng chi tiết) - mở to
         # thì bỏ giới hạn, thu nhỏ lại thì trả như cũ.
         self._max_h = self.view.maximumHeight()
+        self._min_h = self.view.minimumHeight()
 
         dlg = QDialog(self.button.window(), Qt.Window)
         dlg.setWindowTitle(self.title)
@@ -72,6 +73,7 @@ class _TableExpander:
 
         layout.removeWidget(self.view)
         self.view.setMaximumHeight(_QWIDGETSIZE_MAX)
+        self.view.setMinimumHeight(0)
         v.addWidget(self.view, 1)
         self.view.show()
         dlg.finished.connect(self._restore)
@@ -83,11 +85,15 @@ class _TableExpander:
         layout, idx, stretch = self._home
         self._dialog.layout().removeWidget(self.view)
         layout.insertWidget(idx, self.view, stretch)
+        self.view.setMinimumHeight(self._min_h)
         self.view.setMaximumHeight(self._max_h)
         self.view.show()
         self._dialog.deleteLater()
         self._dialog = None
         self.button.setEnabled(True)
+        sizes = getattr(self.view, "_ui_sizes", None)
+        if sizes is not None:
+            sizes.apply_rows()  # dữ liệu có thể đổi trong lúc mở to
 
 
 def add_expand_button(view, title):

@@ -10,6 +10,11 @@ cho các lần mở sau (QSettings - registry Windows, riêng từng máy):
   định). Bảng nằm trong khung chia (QSplitter) thì kéo thanh chia - vị trí
   thanh chia cũng được nhớ.
 
+- Số dòng hiện: ô "Hiện [..] dòng" ngay dưới mỗi bảng. "Tự động" = giãn theo
+  khung như cũ nhưng tối thiểu _AUTO_ROWS dòng; chọn số = bảng cao đúng bấy
+  nhiêu dòng, còn lại cuộn trong bảng. Trang (tab) không đủ chỗ thì được bọc
+  thanh cuộn (_wrap_page); hộp thoại thì tự cao thêm, tối đa bằng màn hình.
+
 Không phải sửa từng tab: install(app, ten_app) gắn 1 bộ lọc sự kiện cho cả
 app, tự áp dụng cho mọi bảng/danh sách/thanh chia lúc chúng hiện ra lần đầu
 (kể cả trong hộp thoại). Mỗi bảng được nhận diện theo VỊ TRÍ trong cửa sổ
@@ -24,21 +29,33 @@ from PySide6.QtCore import QByteArray, QEvent, QObject, QSettings, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QBoxLayout,
     QCalendarWidget,
     QComboBox,
+    QDialog,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QHeaderView,
+    QLabel,
     QMenu,
+    QScrollArea,
+    QSizePolicy,
     QSplitter,
     QTableView,
+    QTabWidget,
     QTreeView,
+    QVBoxLayout,
     QWidget,
 )
 
 _GROUP = "ui_sizes"
 _PROP = "_ui_sizes_done"
+_NAME = "_ui_sizes_name"
 _MIN_H = 60
 _GRIP_H = 6
+_AUTO_ROWS = 5
+_ROW_CHOICES = (3, 5, 8, 10, 15, 20, 25, 30, 40, 50, 100)
 _QWIDGETSIZE_MAX = 16777215
 
 _settings_name = "App"
@@ -64,23 +81,53 @@ def _save(key, data):
         s.remove(f"{_GROUP}/{key}")
 
 
+class _TableBox(QWidget):
+    """Khung bọc bảng + hàng chọn số dòng, khi bảng nằm thẳng trong QSplitter..."""
+
+
+class _PageScroll(QScrollArea):
+    """Thanh cuộn bọc nội dung 1 trang (tab) - xem _wrap_page."""
+
+
+class _PageBody(QWidget):
+    pass
+
+
+def _freeze_names(parent):
+    """Nhớ tên các con của `parent` TRƯỚC khi chuyển chúng vào khung bọc - khóa
+    lưu kích thước không đổi, dữ liệu đã lưu từ bản trước vẫn dùng được."""
+    for c in parent.children():
+        if isinstance(c, QWidget):
+            c.setProperty(_NAME, _widget_name(c, parent))
+
+
+def _widget_name(w, parent):
+    return w.property(_NAME) or _raw_name(w, parent)
+
+
 def _widget_key(w):
-    """Khóa ổn định theo vị trí widget trong cửa sổ: Lớp cửa sổ > ... > LớpN."""
+    """Khóa ổn định theo vị trí widget trong cửa sổ: Lớp cửa sổ > ... > LớpN.
+    Các khung bọc do chính file này thêm vào thì bỏ qua."""
     parts = []
     while w is not None:
         parent = w.parentWidget()
-        name = w.objectName()
-        if not name or name.startswith("qt_"):
-            cls = type(w).__name__
-            if parent is None:
-                name = cls
-            else:
-                same = [c for c in parent.children() if type(c) is type(w)]
-                name = f"{cls}{same.index(w) if w in same else 0}"
-        parts.append(name)
+        if not (isinstance(w, (_TableBox, _PageScroll, _PageBody)) or isinstance(parent, _PageScroll)):
+            parts.append(_widget_name(w, parent))
         w = parent
     key = ".".join(reversed(parts))
     return re.sub(r"[^\w.]", "_", key)
+
+
+def _raw_name(w, parent):
+    name = w.objectName()
+    if not name or name.startswith("qt_"):
+        cls = type(w).__name__
+        if parent is None:
+            name = cls
+        else:
+            same = [c for c in parent.children() if type(c) is type(w)]
+            name = f"{cls}{same.index(w) if w in same else 0}"
+    return name
 
 
 def _excluded(w):
@@ -278,7 +325,8 @@ class _HeightGrip(QWidget):
     def mouseReleaseEvent(self, event):
         if self._start is not None:
             self._start = None
-            self.owner.update(h=self.view.height())
+            self.owner.update(h=self.view.height(), rows=None)
+            self.owner.show_choice()
             self.update()
 
     def mouseDoubleClickEvent(self, event):
@@ -307,6 +355,151 @@ def _content_height(view):
     return rows + 2 * view.frameWidth() + 2
 
 
+def _rows_height(view, n):
+    """Chiều cao để hiện đúng n dòng (bảng ít dòng hơn thì chừa chỗ trống)."""
+    if isinstance(view, QTableView):
+        header, total = view.horizontalHeader(), view.model().rowCount() if view.model() else 0
+        default = view.verticalHeader().defaultSectionSize()
+        rows = []
+        for r in range(total):
+            if len(rows) == n:
+                break
+            if not view.isRowHidden(r):
+                rows.append(view.rowHeight(r))
+    else:
+        header, rows = view.header(), []
+        index = view.model().index(0, 0) if view.model() else None
+        while index is not None and index.isValid() and len(rows) < n:
+            rows.append(view.visualRect(index).height())
+            index = view.indexBelow(index)
+        default = rows[-1] if rows else view.fontMetrics().height() + 6
+    h = sum(rows) + default * (n - len(rows))
+    if not header.isHidden():
+        h += max(header.height(), header.sizeHint().height())
+    if view.horizontalScrollBar().maximum() > 0:
+        h += view.horizontalScrollBar().sizeHint().height()
+    return h + 2 * view.frameWidth()
+
+
+class _NoWheelCombo(QComboBox):
+    def wheelEvent(self, event):
+        event.ignore()  # lăn chuột để cuộn trang, không đổi nhầm số dòng
+
+
+class _RowsBar(QWidget):
+    """Hàng "Hiện [..] dòng" dưới bảng; nút "⛶ Mở to" (nếu có) được dời vào đây."""
+
+    def __init__(self, owner):
+        super().__init__()
+        self.owner = owner
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(QLabel("Hiện"), 0, Qt.AlignTop)
+        self.cbo = _NoWheelCombo()
+        self.cbo.setToolTip("Số dòng nhìn thấy của bảng này (app tự nhớ). Dữ liệu nhiều hơn thì cuộn trong bảng.")
+        self.cbo.addItem("Tự động", 0)
+        for n in _ROW_CHOICES:
+            self.cbo.addItem(str(n), n)
+        self.cbo.activated.connect(lambda _i: owner.choose_rows(self.cbo.currentData()))
+        h.addWidget(self.cbo, 0, Qt.AlignTop)
+        h.addWidget(QLabel("dòng"), 0, Qt.AlignTop)
+        h.addStretch(1)
+        for i in (0, 2):
+            h.itemAt(i).widget().setMinimumHeight(self.cbo.sizeHint().height())
+        self.set_absorb(False)
+
+    def set_absorb(self, on):
+        """Bảng cao cố định: hàng này nhận phần khung còn thừa."""
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding if on else QSizePolicy.Fixed)
+
+
+def _find_layout(layout, widget):
+    """-> (layout con trực tiếp chứa widget, vị trí) - dò cả layout lồng nhau."""
+    if layout is None:
+        return None, -1
+    i = layout.indexOf(widget)
+    if i >= 0:
+        return layout, i
+    for k in range(layout.count()):
+        child = layout.itemAt(k).layout()
+        if child is not None:
+            found, j = _find_layout(child, widget)
+            if found is not None:
+                return found, j
+    return None, -1
+
+
+def _wrap_page(view):
+    """Bọc trang (tab) chứa `view` trong thanh cuộn nếu chưa có - để bảng cao
+    thêm thì cuộn trang chứ không ép các phần khác. Giữ nguyên widget trang
+    (code của app vẫn dùng setCurrentWidget(tab)), chỉ chuyển layout vào trong."""
+    page = view.parentWidget()
+    while page is not None and not page.isWindow():
+        if isinstance(page, QScrollArea):
+            return
+        stack = page.parentWidget()
+        if stack is not None and isinstance(stack.parentWidget(), QTabWidget):
+            break
+        page = stack
+    if page is None or page.isWindow() or page.layout() is None:
+        return
+    _freeze_names(page)
+    body, scroll = _PageBody(), _PageScroll()
+    body.setLayout(page.layout())
+    scroll.setFrameShape(QFrame.NoFrame)
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(body)
+    body.setAutoFillBackground(False)
+    scroll.viewport().setAutoFillBackground(False)
+    outer = QVBoxLayout(page)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.addWidget(scroll)
+    # Hiện ngay: để Qt tự hiện thì phải đợi tab nạp xong dữ liệu, trang trống 1 lúc.
+    scroll.show()
+    outer.activate()
+
+
+def _min_height(w):
+    """Chiều cao tối thiểu của cửa sổ, tính cả nhãn dài tự xuống dòng."""
+    layout = w.layout()
+    h = w.minimumSizeHint().height()
+    if layout is not None and layout.hasHeightForWidth():
+        h = max(h, layout.totalMinimumHeightForWidth(w.width()))
+    return h
+
+
+class _PaneMin(QObject):
+    """QSplitter không tính nhãn tự xuống dòng (cao thêm khi khung hẹp) nên ép
+    phần chia quá thấp, các hàng đè lên nhau - tự đặt chiều cao tối thiểu đúng."""
+
+    def __init__(self, pane):
+        super().__init__(pane)
+        self.pane, self._orig = pane, pane.minimumHeight()
+        pane.installEventFilter(self)
+        QTimer.singleShot(0, self, self.apply)
+
+    def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Resize, QEvent.LayoutRequest):
+            QTimer.singleShot(0, self, self.apply)
+        return False
+
+    def apply(self):
+        layout = self.pane.layout()
+        if layout is None or not layout.hasHeightForWidth():
+            return
+        h = max(self._orig, layout.totalMinimumHeightForWidth(self.pane.width()))
+        if h != self.pane.minimumHeight():
+            self.pane.setMinimumHeight(h)
+
+
+def _watch_panes(view):
+    child, p = view, view.parentWidget()
+    while p is not None:
+        if isinstance(p, QSplitter) and p.orientation() == Qt.Vertical and not hasattr(child, "_ui_pane"):
+            child._ui_pane = _PaneMin(child)
+        child, p = p, p.parentWidget()
+
+
 class _ViewSizes:
     """Gom phần lưu/khôi phục của 1 bảng (độ rộng cột + chiều cao)."""
 
@@ -319,11 +512,171 @@ class _ViewSizes:
             view.header() if isinstance(view, QTreeView) else None)
         if header is not None and not header.isHidden():
             self.header = _HeaderSizer(view, header, key, self)
+        self.bar = None
         if not _in_splitter(view):
             self.grip = _HeightGrip(view, self)
             h = self.data().get("h")
             if h:
                 self.set_height(int(h))
+        if isinstance(view, (QTableView, QTreeView)):
+            self._timer = QTimer(view)
+            self._timer.setSingleShot(True)
+            self._timer.setInterval(0)
+            self._timer.timeout.connect(self.apply_rows)
+            # Không đổi layout ngay trong lúc Qt đang hiện các widget con.
+            QTimer.singleShot(0, view, self._add_bar)
+
+    # ---- số dòng hiện ----
+    def _add_bar(self):
+        view = self.view
+        if self._expanded():
+            return
+        _wrap_page(view)
+        parent = view.parentWidget()
+        bar = _RowsBar(self)
+        if isinstance(parent, QSplitter):
+            _freeze_names(parent)
+            # Không dùng replaceWidget(): PySide coi bảng bị thay ra là bỏ đi và
+            # xóa luôn. Chèn khung vào rồi chuyển bảng sang.
+            box, i, sizes = _TableBox(), parent.indexOf(view), parent.sizes()
+            box.setSizePolicy(view.sizePolicy())  # gồm cả hệ số giãn
+            collapsible = parent.isCollapsible(i)
+            parent.insertWidget(i, box)
+            parent.setCollapsible(i, collapsible)
+        else:
+            layout, i = _find_layout(parent.layout() if parent else None, view)
+            if layout is None:
+                return
+            box = None
+            if not (isinstance(layout, QBoxLayout) and layout.direction() == QBoxLayout.TopToBottom):
+                _freeze_names(parent)
+                box = _TableBox()
+                box.setSizePolicy(view.sizePolicy())
+                _keep = layout.replaceWidget(view, box)  # noqa: F841 - giữ tới khi chuyển xong
+        if box is not None:
+            layout, i = QVBoxLayout(box), 0
+            layout.setContentsMargins(0, 0, 0, 0)
+            layout.addWidget(view, 1)
+            view.show()
+            box.show()
+            if isinstance(parent, QSplitter):
+                parent.setSizes(sizes)
+        button = getattr(getattr(view, "_expander", None), "button", None)
+        if button is not None and layout.indexOf(button) == i + 1:
+            layout.removeWidget(button)
+            bar.layout().addWidget(button, 0, Qt.AlignTop)
+        layout.insertWidget(i + 1, bar)
+        self.bar = bar
+        _watch_panes(view)
+        self.show_choice()
+        model = view.model()
+        for sig in (model.modelReset, model.rowsInserted, model.rowsRemoved, model.layoutChanged,
+                    view.horizontalScrollBar().rangeChanged):
+            sig.connect(self._schedule_rows)
+        if isinstance(view, QTreeView):
+            view.expanded.connect(self._schedule_rows)
+            view.collapsed.connect(self._schedule_rows)
+        self.apply_rows()
+
+    def _expanded(self):
+        return getattr(getattr(self.view, "_expander", None), "_dialog", None) is not None
+
+    def _schedule_rows(self, *_args):
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def show_choice(self):
+        """Ô chọn khớp với kích thước đang lưu ("Kéo tay" khi kéo mép dưới bảng)."""
+        if self.bar is None:
+            return
+        cbo, data = self.bar.cbo, self.data()
+        i = cbo.findData(-1)
+        if data.get("h") and i < 0:
+            cbo.addItem("Kéo tay", -1)
+        elif not data.get("h") and i >= 0:
+            cbo.removeItem(i)
+        cbo.setCurrentIndex(max(0, cbo.findData(-1 if data.get("h") else data.get("rows") or 0)))
+
+    def choose_rows(self, n):
+        if n < 0:
+            return
+        self.update(rows=n or None, h=None)
+        self.show_choice()
+        self.apply_rows()
+        QTimer.singleShot(0, self.view, self._fit_around)
+
+    def apply_rows(self):
+        if self.bar is None or self._expanded():
+            return
+        data, view = self.data(), self.view
+        if data.get("h"):
+            self._absorb(True)
+            return
+        n = data.get("rows") or 0
+        if n:
+            h = max(_MIN_H, _rows_height(view, n))
+            lo, hi = h, h
+        else:
+            total = view.model().rowCount() if view.model() is not None else 0
+            if isinstance(view, QTreeView) and total:
+                total = _AUTO_ROWS
+            lo = max(self._orig_min, _rows_height(view, max(1, min(total, _AUTO_ROWS))))
+            hi = max(self._orig_max, lo)
+        win = view.window()
+        if isinstance(win, QDialog) and not self._in_scroll():
+            # Hộp thoại không cuộn được: không cao quá màn hình.
+            other = max(0, _min_height(win) - view.minimumHeight())
+            lo = min(lo, max(_MIN_H, win.screen().availableGeometry().height() - 60 - other))
+        if (view.minimumHeight(), view.maximumHeight()) != (lo, hi):
+            view.setMinimumHeight(lo)
+            view.setMaximumHeight(hi)
+        self._absorb(bool(n))
+
+    def _in_scroll(self):
+        p = self.view.parentWidget()
+        while p is not None:
+            if isinstance(p, QScrollArea):
+                return True
+            p = p.parentWidget()
+        return False
+
+    def _absorb(self, on):
+        """Bảng cố định chiều cao thì phần thừa của khung dồn xuống dưới hàng
+        chọn, trừ khi trong khung còn phần khác tự giãn được."""
+        layout = self.bar.parentWidget().layout() if self.bar.parentWidget() else None
+        layout, _i = _find_layout(layout, self.bar)
+        if on and layout is not None:
+            for k in range(layout.count()):
+                it = layout.itemAt(k)
+                if it.widget() not in (self.view, self.bar) and (
+                        layout.stretch(k) or it.expandingDirections() & Qt.Vertical):
+                    on = False
+                    break
+        self.bar.set_absorb(on)
+
+    def _fit_around(self):
+        """Vừa chọn số dòng: hộp thoại cao vừa bảng, khung chia dồn chỗ thừa cho
+        phần kia."""
+        view, win = self.view, self.view.window()
+        n = self.data().get("rows")
+        if n and isinstance(win, QDialog) and not self._in_scroll() and not win.isMaximized():
+            need = view.minimumHeight() - view.height()
+            top = win.screen().availableGeometry()
+            win.resize(win.width(), min(max(win.height() + need, _min_height(win)), top.height() - 40))
+            if win.geometry().bottom() > top.bottom():
+                win.move(win.x(), max(top.top(), top.bottom() - win.frameGeometry().height()))
+        child, p = view, view.parentWidget()
+        while n and p is not None:
+            if isinstance(p, QSplitter) and p.orientation() == Qt.Vertical:
+                sizes, i = p.sizes(), p.indexOf(child)
+                du = sizes[i] - child.minimumSizeHint().height()
+                khac = [k for k in range(len(sizes)) if k != i and sizes[k] > 0]
+                if du > 0 and khac:
+                    sizes[i] -= du
+                    sizes[khac[-1]] += du
+                    p.setSizes(sizes)
+                break
+            child, p = p, p.parentWidget()
 
     def data(self):
         return _load(self.key)
@@ -356,6 +709,8 @@ class _ViewSizes:
         _save(self.key, {})
         self.view.setMinimumHeight(self._orig_min)
         self.view.setMaximumHeight(self._orig_max)
+        self.show_choice()
+        self.apply_rows()
         if had_cols:
             self.reset_note()
 

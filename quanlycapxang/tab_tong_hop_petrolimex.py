@@ -227,7 +227,6 @@ class TongHopPetrolimexTab(QWidget):
         cv = QVBoxLayout(content)
         cv.addWidget(top)
         cv.addWidget(splitter, 1)
-        content.setMinimumHeight(640)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
