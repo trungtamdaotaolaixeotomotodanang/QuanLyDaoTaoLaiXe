@@ -3794,6 +3794,21 @@
       "so_phieu_count": 10,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "1e3587efb2154bd3a01312de822b1864",
+      "giao_vien": "Nguyễn Văn Mỹ",
+      "ma_khoa": "48002K262051",
+      "lop": "B.01K1026",
+      "xe": "43A82518",
+      "ngay_cap": "31/12/2026",
+      "so_phieu": "91,92,93,94,95,96,97",
+      "mat_hang": "Xăng",
+      "so_luong": 210.0,
+      "so_luong_text": "7X30",
+      "so_phieu_count": 7,
+      "ghi_chu": "",
+      "phan_loai_so": "30 lít"
     }
   ]
 }
