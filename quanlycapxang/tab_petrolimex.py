@@ -7,7 +7,7 @@ Bảng điền dùng chung với ĐIỀN FILE - PETROLIMEX (PetrolimexGrid); kh�
 đọc/ghi file bảng kê (bang_ke_petrolimex) và đối chiếu thêm với file tổng hợp:
 số phiếu đã dùng ở đó thì cảnh báo, GV/khóa xe đó từng ghi thì gợi ý.
 
-Xe của bên sát hạch: người dùng đánh dấu Khóa = "SH" (lg.la_sh). Bên khác quản
+Xe của bên sát hạch: người dùng chọn/gõ "SH" ở ô Khóa trên bảng (lg.la_sh). Bên khác quản
 lý nên không bắt điền GV/Số phiếu và không đưa vào file tổng hợp. App chỉ GỢI Ý
 xe nào có thể là SH, không tự đánh dấu (có xe vừa dạy vừa sát hạch)."""
 import html
@@ -62,20 +62,6 @@ class BangKeGrid(PetrolimexGrid):
         pass
 
     def _khung_tren(self, layout):
-        row = QHBoxLayout()
-        b = QPushButton("Đánh dấu SH các dòng đang chọn")
-        b.setToolTip("Xe sát hạch do bên khác quản lý: ghi Khóa = SH, không cần GV/Số phiếu, không đưa vào file "
-                     "tổng hợp. Gõ SH vào ô Khóa cũng được. Ctrl+Z để hoàn tác.")
-        b.clicked.connect(self.danh_dau_sh)
-        row.addWidget(b)
-        b = QPushButton("Đánh dấu SH các xe ngoài phân công...")
-        b.setToolTip("Các xe không có trong phân công của khóa nào và chưa từng ghi khóa trong file tổng hợp. "
-                     "App hiện danh sách xe để bạn xem trước.")
-        b.clicked.connect(self.danh_dau_sh_ngoai_phan_cong)
-        row.addWidget(b)
-        row.addStretch(1)
-        layout.addLayout(row)
-
         # Hàng tìm nhanh: để người dùng chọn bất kỳ GV/khóa/xe mà kiểm tra lại.
         row = QHBoxLayout()
         self._tim = {}
@@ -187,37 +173,6 @@ class BangKeGrid(PetrolimexGrid):
         self._nap_muc_tim()
 
     # ---------------- xe sát hạch (SH) ----------------
-    def danh_dau_sh(self):
-        dong = {i.row() for i in self.tbl.selectedIndexes() if not self.tbl.isRowHidden(i.row())}
-        if not dong:
-            QMessageBox.information(self, "Chưa chọn dòng", "Chọn các dòng của xe sát hạch trong bảng trước.")
-            return
-        self.sua_dong([(self._dong(t), "khoa", lg.KHOA_SH) for t in sorted(dong)])
-
-    def _co_the_la_sh(self):
-        """-> {biển số: [dòng]} xe ngoài phân công, Khóa còn trống."""
-        phan_cong = {attach_files.normalize_plate(g.get("xe", "")) for c in self.model.courses for g in c.get("groups", [])}
-        co_khoa = {xe for xe, d in self._lich_su.items() if any(k for _gv, k in d)}
-        out = {}
-        for r in self._rows:
-            h = r["h"]
-            if (r["final"]["khoa"] or not h["xe"] or h["bsx"].upper() == "CAN/PHUY" or h["xe"] in phan_cong
-                    or h["xe"] in co_khoa or h["xe"] in th.XE_SO_TU_DONG):
-                continue
-            out.setdefault(h["bsx"], []).append(r)
-        return out
-
-    def danh_dau_sh_ngoai_phan_cong(self):
-        ds = self._co_the_la_sh()
-        if not ds:
-            QMessageBox.information(self, "Không có xe nào", "Không còn xe ngoài phân công nào đang trống Khóa.")
-            return
-        n = sum(map(len, ds.values()))
-        if self.hoi("Đánh dấu SH", f"{len(ds)} xe ({n} hóa đơn) không có trong phân công của khóa nào:\n\n"
-                    + ", ".join(f"{x} ({len(rs)})" for x, rs in sorted(ds.items()))
-                    + "\n\nĐánh dấu tất cả là SH? Xe nào không phải sát hạch thì sửa lại ô Khóa sau; Ctrl+Z để hoàn tác hết."):
-            self.sua_dong([(r, "khoa", lg.KHOA_SH) for rs in ds.values() for r in rs])
-
     def _kiem_tra_dong(self, r):
         f = r["final"]
         if not lg.la_sh(f["khoa"]):
