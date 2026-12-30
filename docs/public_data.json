@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29T16:53:46",
+  "generated_at": "2026-12-30T13:44:26",
   "teachers": {
     "48002001": {
       "ten": "Nguyễn Anh Dương",
@@ -1803,65 +1803,11 @@
     },
     "48002037": {
       "ten": "Đặng Hoàng Phương",
-      "dien_thoai": "SĐT: 0905 295772",
+      "dien_thoai": "",
       "ngay_sinh": "16/08/1971",
       "dia_chi": "Phường Ngũ Hành Sơn, Thành phố Đà Nẵng",
       "hang_lai_xe": "D",
-      "khoa_dang_day": [
-        {
-          "ma_khoa": "48002K262037",
-          "lop": "C1K0826",
-          "ca": "",
-          "tu_ngay": "02/10/2026",
-          "den_ngay": "30/12/2026",
-          "xe": "43B25265",
-          "so_hoc_vien": 8,
-          "hoc_vien": [
-            {
-              "ten": "NGUYỄN VĂN KIM",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TÔN THẤT MINH TUẤN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN DUY THÁI SƠN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "HỒ VIẾT LONG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN NGỌC TIÊN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "LÊ TRẦN BẢO HÂN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TRƯƠNG CÔNG LÊN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "HOÀNG VĂN HẬU",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            }
-          ],
-          "lich_hoc_pdf": "files/lich_hoc/48002K262037.pdf",
-          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/4d376c53-122b-4b7c-9dc5-4dcca0a88021"
-        }
-      ],
+      "khoa_dang_day": [],
       "ho_so_file": "files/ho_so_gv/48002037.pdf",
       "anh_file": "files/anh_gv/48002037.jpg"
     },
@@ -2354,65 +2300,11 @@
     },
     "48002047": {
       "ten": "Vương Văn Tiến",
-      "dien_thoai": "SĐT: 0905 064477",
+      "dien_thoai": "",
       "ngay_sinh": "01/11/1966",
       "dia_chi": "Phường Hòa Cường, Thành phố Đà Nẵng",
       "hang_lai_xe": "D2, CE",
-      "khoa_dang_day": [
-        {
-          "ma_khoa": "48002K262037",
-          "lop": "C1K0826",
-          "ca": "",
-          "tu_ngay": "02/10/2026",
-          "den_ngay": "30/12/2026",
-          "xe": "43C15870",
-          "so_hoc_vien": 8,
-          "hoc_vien": [
-            {
-              "ten": "TRẦN HUỲNH LỘC",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "LÊ KIM LONG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "MAI VĂN LỰU",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN TRUNG NAM",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "HÀ MINH QUÂN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "DƯƠNG VĂN MINH TÂN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "PHẠM TẤN THÀNH",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TRẦN TẤT HOÀNG THIỆN (Bảo lưu (Chưa đạt LT))",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            }
-          ],
-          "lich_hoc_pdf": "files/lich_hoc/48002K262037.pdf",
-          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/f424a133-ef37-4788-8304-894b2c043768"
-        }
-      ],
+      "khoa_dang_day": [],
       "ho_so_file": "files/ho_so_gv/48002047.pdf",
       "anh_file": "files/anh_gv/48002047.jpg"
     },
@@ -2572,65 +2464,11 @@
     },
     "48002050": {
       "ten": "Nguyễn Đăng Trường",
-      "dien_thoai": "SĐT: 0931 452999",
+      "dien_thoai": "",
       "ngay_sinh": "01/02/1979",
       "dia_chi": "Phường Hòa Khánh, Thành phố Đà Nẵng",
       "hang_lai_xe": "D",
-      "khoa_dang_day": [
-        {
-          "ma_khoa": "48002K262037",
-          "lop": "C1K0826",
-          "ca": "",
-          "tu_ngay": "02/10/2026",
-          "den_ngay": "30/12/2026",
-          "xe": "43C16569",
-          "so_hoc_vien": 8,
-          "hoc_vien": [
-            {
-              "ten": "THÂN VĂN NAM",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "ĐẶNG DUY KHÁNH",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TRƯƠNG ANH KHANG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN VĂN QUYN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN SONG TOÀN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "CHÂU MINH CẢNH",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TRƯƠNG MINH THÀNH",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "HOÀNG TRUNG THÀNH",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            }
-          ],
-          "lich_hoc_pdf": "files/lich_hoc/48002K262037.pdf",
-          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/d65fced0-b282-42af-810e-9148254d86dd"
-        }
-      ],
+      "khoa_dang_day": [],
       "ho_so_file": "files/ho_so_gv/48002050.pdf",
       "anh_file": "files/anh_gv/48002050.jpg"
     },
@@ -2834,65 +2672,11 @@
     },
     "48002055": {
       "ten": "Trần Thế Hải",
-      "dien_thoai": "SĐT: 0905 104689",
+      "dien_thoai": "",
       "ngay_sinh": "01/04/1972",
       "dia_chi": "Phường Thanh Khê, Thành phố Đà Nẵng",
       "hang_lai_xe": "D2",
-      "khoa_dang_day": [
-        {
-          "ma_khoa": "48002K262037",
-          "lop": "C1K0826",
-          "ca": "",
-          "tu_ngay": "02/10/2026",
-          "den_ngay": "30/12/2026",
-          "xe": "43B09963",
-          "so_hoc_vien": 8,
-          "hoc_vien": [
-            {
-              "ten": "BÙI BÁ HẢI",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "TRỊNH ANH VŨ",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "PHẠM ANH HOÀNG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "ĐINH VĂN THIỆN",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN THÔNG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "ALĂNG HIÊN LONG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN XUÂN GIANG",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            },
-            {
-              "ten": "NGUYỄN HỮU HẬU",
-              "ket_qua_thi": "",
-              "ngay_tot_nghiep": ""
-            }
-          ],
-          "lich_hoc_pdf": "files/lich_hoc/48002K262037.pdf",
-          "giay_to_xe_link": "https://csdlgtvt.danang.gov.vn/p#/p/gp/d4d580f1-3e01-465b-98f8-53469d397c13"
-        }
-      ],
+      "khoa_dang_day": [],
       "ho_so_file": "files/ho_so_gv/48002055.pdf",
       "anh_file": "files/anh_gv/48002055.jpg"
     },
