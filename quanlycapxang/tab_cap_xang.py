@@ -276,6 +276,11 @@ class CapXangTab(QWidget):
         self._load_all_assignments()
         self._on_selector_changed()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.cbo_teacher.currentText().strip():  # mở tab ra là gõ được ngay
+            QTimer.singleShot(0, self.cbo_teacher.setFocus)
+
     def refresh(self):
         """Nạp lại danh sách khóa/giáo viên/xe khi tự đồng bộ có dữ liệu mới
         (xem main.py _on_git_done) - GIỮ NGUYÊN những gì người dùng đang nhập
@@ -475,7 +480,7 @@ class CapXangTab(QWidget):
 
         grid.addWidget(_nhan_form("Giáo viên:"), 0, 0)
         self.cbo_teacher = self._make_searchable_combo()
-        self.cbo_teacher.lineEdit().setPlaceholderText("Nhập hoặc chọn...")
+        self.cbo_teacher.lineEdit().setPlaceholderText("Gõ tên giáo viên để tìm...")
         self.cbo_teacher.activated.connect(lambda _i: self._on_selector_changed("giao_vien"))
         self.cbo_teacher.lineEdit().editingFinished.connect(lambda: self._on_selector_changed("giao_vien"))
         grid.addWidget(self.cbo_teacher, 0, 1)
@@ -689,7 +694,14 @@ class CapXangTab(QWidget):
                 # _cancel_edit).
                 gv_text = self.cbo_teacher.currentText().strip()
                 if gv_text != self._last_teacher_text:
-                    self._set_combo_blank(self.cbo_khoa)
+                    # Chọn khóa trước rồi mới gõ giáo viên: giáo viên có dạy
+                    # khóa đó thì giữ khóa đã chọn.
+                    giu_khoa = not self._last_teacher_text and any(
+                        a["ma_khoa"] == self.cbo_khoa.currentData()
+                        and attach_files.normalize_name(a["giao_vien"]) == attach_files.normalize_name(gv_text)
+                        for a in self._all_assignments)
+                    if not giu_khoa:
+                        self._set_combo_blank(self.cbo_khoa)
                     self._set_combo_blank(self.cbo_xe)
 
             # Lặp tối đa vài vòng: mỗi vòng có thể tự chọn luôn 1 combobox
@@ -710,11 +722,8 @@ class CapXangTab(QWidget):
         """Đọc giá trị hiện tại của cả 3 ô + lọc `_all_assignments` theo đó -
         tách riêng để `_settle_selectors_once` gọi lại NGAY SAU mỗi lần 1 ô
         vừa được tự chọn, không dùng giá trị CŨ (từ trước khi ô đó có giá
-        trị) để lọc ô tiếp theo - quan trọng từ khi Giáo viên/Khóa học LUÔN
-        tự chọn sẵn phần tử đầu (không còn mục để trống): nếu không lọc lại
-        ngay, 2 ô có thể tự chọn 2 giá trị KHÔNG khớp nhau (vd giáo viên đầu
-        tiên trong danh sách + khóa đầu tiên trong danh sách nhưng là khóa
-        của giáo viên khác)."""
+        trị) để lọc ô tiếp theo: nếu không, Khóa học vừa tự chọn và Biển số xe
+        có thể KHÔNG khớp nhau."""
         gv = self.cbo_teacher.currentText().strip() or None
         khoa_ma = self.cbo_khoa.currentData()
         xe = self.cbo_xe.currentText().strip() or None
@@ -732,17 +741,16 @@ class CapXangTab(QWidget):
 
     def _settle_selectors_once(self, source):
         """1 vòng cập nhật: với mỗi ô CÒN LẠI (khác `source`) - lọc theo giá
-        trị các ô khác đang có, nạp lại danh sách từ kết quả đó; Giáo viên/
-        Khóa học LUÔN tự chọn phần tử đầu (không còn mục để trống), Biển số
-        xe chỉ tự chọn khi còn đúng 1 lựa chọn. Trả về True nếu có ô nào vừa
+        trị các ô khác đang có, nạp lại danh sách từ kết quả đó. Giáo viên để
+        trống chờ người dùng gõ; có giáo viên rồi thì Khóa học và Biển số xe
+        tự chọn. Trả về True nếu có ô nào vừa
         được tự chọn (cần gọi lại để lọc hẹp thêm ô còn lại)."""
         matches, gv, khoa_ma, xe = self._snapshot_matches()
 
         changed = False
-        if source != "giao_vien" and not gv and self._repopulate_teacher_combo(matches):
-            changed = True
-            matches, gv, khoa_ma, xe = self._snapshot_matches()
-        if source != "khoa" and not khoa_ma and self._repopulate_khoa_combo(matches):
+        if source != "giao_vien" and not gv:
+            self._repopulate_teacher_combo(matches)
+        if source != "khoa" and not khoa_ma and self._repopulate_khoa_combo(matches, tu_chon=bool(gv)):
             changed = True
             matches, gv, khoa_ma, xe = self._snapshot_matches()
         if source != "xe" and not xe and self._repopulate_xe_combo(matches, gv_khoa_set=bool(gv and khoa_ma)):
@@ -762,24 +770,23 @@ class CapXangTab(QWidget):
         combo.blockSignals(False)
 
     def _repopulate_teacher_combo(self, matches):
-        """Nạp lại danh sách giáo viên từ `matches` - KHÔNG còn mục để trống,
-        LUÔN TỰ CHỌN phần tử ĐẦU TIÊN (khác Biển số xe - vẫn cần "chưa chọn
-        gì" làm trạng thái hợp lệ vì có thể cấp cho xe khác không chính
-        thức). Trả về True nếu còn giáo viên để chọn (vừa tự chọn 1 trong
-        số đó)."""
-        names = sorted({a["giao_vien"] for a in matches if a["giao_vien"]}, key=attach_files.given_name_sort_key)
+        """Nạp danh sách giáo viên, ĐỂ TRỐNG chờ người dùng gõ tìm (không tự
+        chọn ai). Luôn đủ mọi giáo viên - người khớp khóa đang chọn (`matches`)
+        xếp trước."""
+        khop = {a["giao_vien"] for a in matches if a["giao_vien"]}
+        tat_ca = {a["giao_vien"] for a in self._all_assignments if a["giao_vien"]}
+        names = sorted(khop, key=attach_files.given_name_sort_key) + sorted(
+            tat_ca - khop, key=attach_files.given_name_sort_key)
         self.cbo_teacher.blockSignals(True)
         self.cbo_teacher.clear()
         self.cbo_teacher.addItems(names)
-        self.cbo_teacher.setCurrentIndex(0 if names else -1)
+        self.cbo_teacher.setCurrentIndex(-1)
         self._set_completer(self.cbo_teacher, names)
         self.cbo_teacher.blockSignals(False)
-        return bool(names)
 
-    def _repopulate_khoa_combo(self, matches):
-        """Nạp lại danh sách khóa từ `matches` - KHÔNG còn mục để trống, LUÔN
-        TỰ CHỌN khóa ĐẦU TIÊN (giống Giáo viên). Trả về True nếu còn khóa để
-        chọn (vừa tự chọn 1 trong số đó)."""
+    def _repopulate_khoa_combo(self, matches, tu_chon):
+        """Nạp lại danh sách khóa từ `matches`. Đã có giáo viên (`tu_chon`) thì
+        TỰ CHỌN luôn 1 khóa, chưa có thì để trống. Trả về True nếu vừa tự chọn."""
         by_khoa = {}
         for a in matches:
             by_khoa.setdefault(a["ma_khoa"], a)
@@ -801,11 +808,13 @@ class CapXangTab(QWidget):
             if da_ket_thuc:
                 self.cbo_khoa.setItemData(self.cbo_khoa.count() - 1, _MAU_KHOA_HET_HAN, Qt.ForegroundRole)
         # Mặc định chọn luôn khóa ĐANG DẠY (nếu có), không thì khóa đầu tiên.
-        target = self._khoa_dang_day_index() if dang_day else (0 if items else -1)
+        target = -1
+        if tu_chon and items:
+            target = self._khoa_dang_day_index() if dang_day else 0
         self.cbo_khoa.setCurrentIndex(target)
         self._set_completer(self.cbo_khoa, labels)
         self.cbo_khoa.blockSignals(False)
-        return bool(items)
+        return target >= 0
 
     def _khoa_dang_day_index(self):
         """Vị trí trong ô Khóa học của khóa ĐANG DẠY - dạy nhiều khóa cùng
@@ -893,7 +902,8 @@ class CapXangTab(QWidget):
 
         if not gv or not khoa_ma or not xe:
             self._current_assignment = None
-            self._show_placeholder("Chọn đủ Giáo viên / Khóa học / Biển số xe để cấp xăng.")
+            self._show_placeholder("Chọn đủ Giáo viên / Khóa học / Biển số xe để cấp xăng." if gv
+                                   else "Gõ tên giáo viên để bắt đầu cấp xăng.")
             return
 
         gv_norm = attach_files.normalize_name(gv)
