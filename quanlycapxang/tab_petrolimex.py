@@ -5,7 +5,11 @@
 
 Bảng điền dùng chung với ĐIỀN FILE - PETROLIMEX (PetrolimexGrid); khác ở chỗ
 đọc/ghi file bảng kê (bang_ke_petrolimex) và đối chiếu thêm với file tổng hợp:
-số phiếu đã dùng ở đó thì cảnh báo, GV/khóa xe đó từng ghi thì gợi ý."""
+số phiếu đã dùng ở đó thì cảnh báo, GV/khóa xe đó từng ghi thì gợi ý.
+
+Xe của bên sát hạch: người dùng đánh dấu Khóa = "SH" (lg.la_sh). Bên khác quản
+lý nên không bắt điền GV/Số phiếu và không đưa vào file tổng hợp. App chỉ GỢI Ý
+xe nào có thể là SH, không tự đánh dấu (có xe vừa dạy vừa sát hạch)."""
 import html
 from collections import defaultdict
 from datetime import datetime
@@ -24,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import attach_files
 import bang_ke_petrolimex as bk
 import excel_export
 import so_cap_xang as so
@@ -48,6 +53,78 @@ class BangKeGrid(PetrolimexGrid):
 
     def _nut_rieng(self, row):
         pass
+
+    def _khung_tren(self, layout):
+        row = QHBoxLayout()
+        b = QPushButton("Đánh dấu SH các dòng đang chọn")
+        b.setToolTip("Xe sát hạch do bên khác quản lý: ghi Khóa = SH, không cần GV/Số phiếu, không đưa vào file "
+                     "tổng hợp. Gõ SH vào ô Khóa cũng được. Ctrl+Z để hoàn tác.")
+        b.clicked.connect(self.danh_dau_sh)
+        row.addWidget(b)
+        b = QPushButton("Đánh dấu SH các xe ngoài phân công...")
+        b.setToolTip("Các xe không có trong phân công của khóa nào và chưa từng ghi khóa trong file tổng hợp. "
+                     "App hiện danh sách xe để bạn xem trước.")
+        b.clicked.connect(self.danh_dau_sh_ngoai_phan_cong)
+        row.addWidget(b)
+        row.addStretch(1)
+        layout.addLayout(row)
+
+    # ---------------- xe sát hạch (SH) ----------------
+    def danh_dau_sh(self):
+        dong = {i.row() for i in self.tbl.selectedIndexes() if not self.tbl.isRowHidden(i.row())}
+        if not dong:
+            QMessageBox.information(self, "Chưa chọn dòng", "Chọn các dòng của xe sát hạch trong bảng trước.")
+            return
+        self.sua_dong([(self._dong(t), "khoa", lg.KHOA_SH) for t in sorted(dong)])
+
+    def _co_the_la_sh(self):
+        """-> {biển số: [dòng]} xe ngoài phân công, Khóa còn trống."""
+        phan_cong = {attach_files.normalize_plate(g.get("xe", "")) for c in self.model.courses for g in c.get("groups", [])}
+        co_khoa = {xe for xe, d in self._lich_su.items() if any(k for _gv, k in d)}
+        out = {}
+        for r in self._rows:
+            h = r["h"]
+            if (r["final"]["khoa"] or not h["xe"] or h["bsx"].upper() == "CAN/PHUY" or h["xe"] in phan_cong
+                    or h["xe"] in co_khoa or h["xe"] in th.XE_SO_TU_DONG):
+                continue
+            out.setdefault(h["bsx"], []).append(r)
+        return out
+
+    def danh_dau_sh_ngoai_phan_cong(self):
+        ds = self._co_the_la_sh()
+        if not ds:
+            QMessageBox.information(self, "Không có xe nào", "Không còn xe ngoài phân công nào đang trống Khóa.")
+            return
+        n = sum(map(len, ds.values()))
+        if self.hoi("Đánh dấu SH", f"{len(ds)} xe ({n} hóa đơn) không có trong phân công của khóa nào:\n\n"
+                    + ", ".join(f"{x} ({len(rs)})" for x, rs in sorted(ds.items()))
+                    + "\n\nĐánh dấu tất cả là SH? Xe nào không phải sát hạch thì sửa lại ô Khóa sau; Ctrl+Z để hoàn tác hết."):
+            self.sua_dong([(r, "khoa", lg.KHOA_SH) for rs in ds.values() for r in rs])
+
+    def _kiem_tra_dong(self, r):
+        f = r["final"]
+        if not lg.la_sh(f["khoa"]):
+            super()._kiem_tra_dong(r)
+            return
+        f["khoa"] = lg.KHOA_SH
+        if r["auto"].get("gv") and r["auto"]["gv"] == f["gv"]:
+            f["gv"] = r["auto"]["gv"] = ""  # GV app đoán theo phân công đào tạo
+        r["chk_muc"], r["chk_dong"] = {}, lg.MUC_OK
+        r["chk_notes"] = ["Xe sát hạch (SH) - bên khác quản lý, không đưa vào file tổng hợp."]
+
+    def _kiem_tra_cheo(self):
+        super()._kiem_tra_cheo()
+        for r in self._rows:
+            if lg.la_sh(r["final"]["khoa"]):
+                r["cheo_muc"], r["cheo_notes"] = {}, []
+
+    def _tom_tat_them(self):
+        sh = [r for r in self._rows if lg.la_sh(r["final"]["khoa"])]
+        if not sh:
+            return ""
+        lit = sum(map(self.lit_cua, sh))
+        con = sum(map(self.lit_cua, self._rows)) - lit
+        return f" Sát hạch (SH): {len(sh)} hóa đơn, {lit:,.0f} lít; còn lại: {len(self._rows) - len(sh)} hóa đơn, {con:,.0f} lít."
 
     def nap(self, giu_lai=None):
         self._lan_dau = False  # file mới: điền từ dòng đầu, không nhảy xuống cuối như sổ tổng hợp
@@ -90,6 +167,8 @@ class BangKeGrid(PetrolimexGrid):
                 continue
             co.add(th._name_key(v))
             out.append((v, f"{v}  (file tổng hợp ngày {ngay:%d/%m/%Y}: {gv} - {khoa})"))
+        if key == "khoa":
+            out.append((lg.KHOA_SH, "SH  (xe sát hạch - bên khác quản lý)"))
         # Xe không có trong phân công: gõ vài chữ để tìm trong mọi GV/khóa
         # đang học vào ngày hóa đơn.
         for gv, khoa in self._dang_hoc(r["h"]):
@@ -150,7 +229,7 @@ class PetrolimexTab(QWidget):
         b_tm.clicked.connect(lambda: self._mo(excel_export.open_folder))
         self.btn_dua = QPushButton("Đưa vào file tổng hợp...")
         self.btn_dua.setToolTip("Sau khi sếp ký: thêm các hóa đơn này, kèm 3 cột đã điền, vào sheet PETROLIMEX của "
-                                "file tổng hợp (hóa đơn đã có thì bỏ qua). App hỏi lại trước khi ghi.")
+                                "file tổng hợp (bỏ qua hóa đơn đã có và xe sát hạch SH). App hỏi lại trước khi ghi.")
         self.btn_dua.clicked.connect(self._dua_vao)
         for b in (b_doc, b_mo, b_tm, self.btn_dua):
             row.addWidget(b)
@@ -294,7 +373,7 @@ class PetrolimexTab(QWidget):
             QMessageBox.information(self, "Chưa lưu file kết quả",
                                     "Bấm \"Lưu ra file kết quả\" trước, rồi đưa vào file tổng hợp.")
             return
-        thieu = sum(1 for r in self.grid._rows if not all(r["final"].values()))
+        thieu = sum(1 for r in self.grid._rows if not lg.la_sh(r["final"]["khoa"]) and not all(r["final"].values()))
         if thieu and not self.grid.hoi("Còn ô trống", f"Còn {thieu} hóa đơn thiếu GV, Khóa hoặc Số phiếu.\n\n"
                                                        "Vẫn đưa vào file tổng hợp?"):
             return

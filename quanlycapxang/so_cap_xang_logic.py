@@ -31,6 +31,15 @@ def worst(*mucs):
     return max(mucs, key=lambda m: RANK[m])
 
 
+KHOA_SH = "SH"
+
+
+def la_sh(khoa):
+    """Khóa ghi "SH"/"sát hạch": xe sát hạch do bên khác quản lý - không có
+    khóa, không kiểm tra, không đưa vào file tổng hợp."""
+    return th._norm_lop(khoa) in ("SH", "SÁTHẠCH")
+
+
 def as_datetime(d):
     return datetime.combine(d, datetime.min.time()) if d else None
 

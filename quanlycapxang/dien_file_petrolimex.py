@@ -121,17 +121,21 @@ class PetrolimexGrid(DienFileGrid):
         except Exception as e:  # file người dùng chọn - hỏng kiểu gì cũng chỉ báo
             QMessageBox.warning(self, "Không đọc được", str(e))
             return
+        tat_ca = len(hoa_don)
+        hoa_don = [h for h in hoa_don if not lg.la_sh(h.get("khoa"))]
+        n_sh = tat_ca - len(hoa_don)
+        cau_sh = f"\n\nKhông đưa vào {n_sh} hóa đơn xe sát hạch (SH)." if n_sh else ""
         moi = [h for h in hoa_don if (("ma", str(h.get("ma_tc") or "").strip().upper()) if h.get("ma_tc")
                                       else ("hd", str(h.get("so_hd") or "").strip())) not in da_co]
         if not moi:
             QMessageBox.information(self, "Không có hóa đơn mới",
-                                    f"Cả {len(hoa_don)} hóa đơn trong file đã có trong sheet PETROLIMEX.")
+                                    f"Cả {len(hoa_don)} hóa đơn trong file đã có trong sheet PETROLIMEX." + cau_sh)
             return
         ds = [h["ngay"] for h in moi]
-        if not self.hoi("Thêm hóa đơn", f"File có {len(hoa_don)} hóa đơn, {len(moi)} hóa đơn CHƯA có trong sổ "
+        if not self.hoi("Thêm hóa đơn", f"File có {tat_ca} hóa đơn, {len(moi)} hóa đơn CHƯA có trong sổ "
                                         f"(từ {min(ds):%d/%m/%Y} đến {max(ds):%d/%m/%Y}).\n\nThêm vào cuối sheet "
                                         "PETROLIMEX? GV/Khóa/Số phiếu đã điền trong file được đưa vào theo; ô còn "
-                                        "trống app điền tiếp nếu đoán chắc - kiểm tra rồi bấm Ghi vào file." + self.cau_ghi_vao()):
+                                        "trống app điền tiếp nếu đoán chắc - kiểm tra rồi bấm Ghi vào file." + cau_sh + self.cau_ghi_vao()):
             return
         try:
             n, bo, bak = so.them_hoa_don(self._path, hoa_don)
@@ -139,4 +143,4 @@ class PetrolimexGrid(DienFileGrid):
             QMessageBox.warning(self, "Không ghi được", str(e))
             return
         self._lan_dau = True
-        self.xong(f"Đã thêm {n} hóa đơn mới vào cuối sheet PETROLIMEX (bỏ qua {bo} hóa đơn đã có).", bak)
+        self.xong(f"Đã thêm {n} hóa đơn mới vào cuối sheet PETROLIMEX (bỏ qua {bo} hóa đơn đã có).{cau_sh}", bak)
