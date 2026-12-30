@@ -198,6 +198,7 @@ class TongHopCapXangTab(QWidget):
         self.model = model
         self._sort_keys = [("ngay_cap", False)]  # mặc định: ngày cấp mới nhất trước
         self._orphan_reasons = {}
+        self._chi_id = None  # chỉ hiện các phiếu của 1 cảnh báo (tab CẢNH BÁO)
         self._build_ui()
         self._populate_filters()
         self._render()
@@ -337,6 +338,10 @@ class TongHopCapXangTab(QWidget):
         )
         self.lbl_orphan.hide()
         outer.addWidget(self.lbl_orphan)
+        self.btn_bo_chi = QPushButton("")
+        self.btn_bo_chi.clicked.connect(lambda: self.chi_hien(None))
+        self.btn_bo_chi.hide()
+        outer.addWidget(self.btn_bo_chi)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -465,11 +470,25 @@ class TongHopCapXangTab(QWidget):
         """Phiếu qua được các ô lọc phía trên VÀ lọc cột (nút ▼)."""
         return self.col_filter.filter_records(self._base_records())
 
+    def chi_hien(self, ids, ten=""):
+        """Từ tab CẢNH BÁO: chỉ hiện các phiếu này (None = hiện lại tất cả)."""
+        self._chi_id = None if ids is None else set(ids)
+        self.btn_bo_chi.setVisible(ids is not None)
+        if ids is not None:
+            self.btn_bo_chi.setText(f"Đang chỉ hiện {len(self._chi_id)} phiếu: {ten[:110]}  -  bấm để hiện lại tất cả phiếu")
+            self.cbo_teacher.setCurrentIndex(0)
+            self.cbo_khoa.setCurrentIndex(0)
+            self.cbo_period.setCurrentText(PERIOD_ALL)
+            self.col_filter.clear_all()
+        self.refresh()
+
     def _base_records(self):
         """Phiếu qua được các ô lọc phía trên (giáo viên/khóa/ngày) - CHƯA
         tính lọc cột (bảng chọn của nút ▼ liệt kê giá trị từ đây)."""
         all_records = cap_xang_store.load()["records"]
         recs = all_records
+        if self._chi_id is not None:
+            recs = [r for r in recs if r["id"] in self._chi_id]
 
         teacher = self.cbo_teacher.currentText().strip()
         if teacher and teacher != _ALL_LABEL:

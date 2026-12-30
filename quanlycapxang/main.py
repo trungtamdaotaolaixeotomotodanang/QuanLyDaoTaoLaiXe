@@ -19,6 +19,7 @@ from runtime_paths import app_dir
 import so_cap_xang
 import ui_sizes
 from style import apply_style
+from tab_canh_bao import CanhBaoTab
 from tab_cap_xang import CapXangTab
 from tab_dien_file import DienFileTab
 from tab_dinh_muc_xang import DinhMucXangTab
@@ -123,6 +124,12 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_qua_trinh, "QUÁ TRÌNH CẤP XĂNG")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
         tabs.addTab(self.tab_dien_file, "ĐIỀN FILE")
+        self.tab_canh_bao = CanhBaoTab(model)
+        tabs.addTab(self.tab_canh_bao, "CẢNH BÁO")
+        self.tabs = tabs
+        self.tab_canh_bao.mo.connect(self._toi_canh_bao)
+        self.tab_canh_bao.so_luong_doi.connect(lambda n: tabs.setTabText(
+            tabs.indexOf(self.tab_canh_bao), f"CẢNH BÁO ({n})" if n else "CẢNH BÁO"))
 
         # Đồng bộ GitHub chạy tự động (xem _queue_sync/_queue_push), không có
         # nút bấm - chỉ giữ 1 dòng chữ báo nếu có sự cố (vd mất mạng khiến đẩy
@@ -193,6 +200,19 @@ class MainWindow(QMainWindow):
         self._loi_data_repo = "" if result["ok"] else result["message"]
         self.tab_dien_file.refresh()  # có thể vừa kéo về file sổ mới
         self.tab_qua_trinh.refresh()
+
+    def _toi_canh_bao(self, w):
+        """Bấm đúp 1 cảnh báo ở tab CẢNH BÁO -> mở đúng tab để sửa."""
+        if w["nguon"] == "Phiếu trong app":
+            self.tabs.setCurrentWidget(self.tab_tong_hop_cap_xang)
+            self.tab_tong_hop_cap_xang.chi_hien(w["dong"], f"{w['loai']} - {w['ghi']}")
+        elif w["nguon"].startswith("File sổ"):
+            self.tabs.setCurrentWidget(self.tab_dien_file)
+            self.tab_dien_file.mo_canh_bao()
+        elif w["nguon"] == "Bảng định mức":
+            self.tabs.setCurrentWidget(self.tab_khoa_hoc if w["loai"].startswith("Số sửa tay") else self.tab_dinh_muc_xang)
+        else:
+            QMessageBox.information(self, w["loai"], w["giai_thich"])
 
     def _ve_ten_file_so(self):
         """Tên file sổ đang dùng, hiện ở góc trên mọi tab."""
@@ -284,6 +304,7 @@ class MainWindow(QMainWindow):
             self.tab_khoa_hoc.refresh()
             self.tab_dien_file.refresh()
             self.tab_qua_trinh.refresh()
+            self.tab_canh_bao.refresh()
         if kind == "sync":
             # Lỗi mạng lúc tự sync - BỎ QUA ÂM THẦM ("best-effort"), lượt 10
             # phút sau tự thử lại. Riêng XUNG ĐỘT thì không tự hết - báo đỏ.

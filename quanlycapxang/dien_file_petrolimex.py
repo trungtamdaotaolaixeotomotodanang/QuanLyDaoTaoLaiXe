@@ -37,6 +37,9 @@ class PetrolimexGrid(DienFileGrid):
             rows.append({"dong": h["dong"], "h": h, "cands": cands, "orig": v, "final": dict(v), "auto": {}})
         return rows
 
+    def lit_cua(self, r):
+        return r["h"]["so_luong"]
+
     def _khoa_dong(self, r):
         h = r["h"]
         return (h["ma_tc"], h["so_hd"], h["ngay"], h["bsx"], h["so_luong"])

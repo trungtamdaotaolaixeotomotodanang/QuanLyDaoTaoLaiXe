@@ -159,6 +159,7 @@ class DienFileGrid(QWidget):
         self._dirty = True
         self._sua_tay = False
         self._lan_dau = True
+        self._chi_dong = None  # tập id(r): chỉ hiện các dòng của 1 cảnh báo
         self._build_ui()
 
     # ---------------- lớp con ----------------
@@ -192,6 +193,10 @@ class DienFileGrid(QWidget):
     def _khung_tren(self, layout):
         """lớp con: thêm khung phía trên bảng."""
 
+    def lit_cua(self, r):
+        """lớp con: số lít của dòng."""
+        return 0
+
     def _tom_tat_them(self):
         return ""
 
@@ -222,6 +227,10 @@ class DienFileGrid(QWidget):
         self.txt_tim.setClearButtonEnabled(True)
         row.addWidget(self.txt_tim, 1)
         root.addLayout(row)
+        self.btn_bo_chi = QPushButton("")
+        self.btn_bo_chi.clicked.connect(lambda: self.chi_hien(None))
+        self.btn_bo_chi.setVisible(False)
+        root.addWidget(self.btn_bo_chi)
         hd = QLabel(CHU_THICH_MAU)
         hd.setWordWrap(True)
         root.addWidget(hd)
@@ -296,6 +305,8 @@ class DienFileGrid(QWidget):
         mới đọc -> trả về số dòng KHÔNG tìm lại được."""
         self._dirty = False
         self._undo = []
+        self._chi_dong = None
+        self.btn_bo_chi.setVisible(False)
         rows, loi = [], ""
         if self._path is not None:
             try:
@@ -417,6 +428,8 @@ class DienFileGrid(QWidget):
         r = self._dong(t)
         if r is None:
             return True
+        if self._chi_dong is not None and id(r) not in self._chi_dong:
+            return False
         if self.btn_can_xu_ly.isChecked() and r["row_muc"] in (lg.MUC_OK, lg.MUC_TU_DIEN):
             return False
         can = th._name_key(self.txt_tim.text())
@@ -424,6 +437,28 @@ class DienFileGrid(QWidget):
             chu = " ".join(self.tbl.item(t, c).text() for c in range(self._c_tt))
             return can in th._name_key(chu)
         return True
+
+    def chi_hien(self, rows, ten=""):
+        """Từ tab CẢNH BÁO: chỉ hiện các dòng này (None = hiện lại tất cả)."""
+        self._chi_dong = None if rows is None else {id(r) for r in rows}
+        if rows is not None:
+            self.txt_tim.clear()
+            self.btn_can_xu_ly.setChecked(False)
+            self.filter.clear_all()
+            self.btn_bo_chi.setText(f"Đang chỉ hiện {len(self._chi_dong)} dòng: {ten[:110]}  -  bấm để hiện lại tất cả dòng")
+        self.btn_bo_chi.setVisible(rows is not None)
+        self.filter.apply()
+        hien = self.filter.visible_rows()
+        if rows is not None and hien:
+            self.tbl.setCurrentCell(hien[0], min(self.EDIT))
+            self.tbl.scrollToItem(self.tbl.item(hien[0], 0))
+            self.tbl.setFocus()
+
+    def sua_dong(self, thay_doi):
+        """thay_doi: [(r, khóa, chữ)] - như dat_o nhưng theo dòng dữ liệu."""
+        vt = {id(self._dong(t)): t for t in range(self.tbl.rowCount())}
+        cot = {k: c for c, k in self.EDIT.items()}
+        self.dat_o([(vt[id(r)], cot[k], v) for r, k, v in thay_doi if id(r) in vt])
 
     def _bam_tieu_de(self, col):
         c, order = self._sap

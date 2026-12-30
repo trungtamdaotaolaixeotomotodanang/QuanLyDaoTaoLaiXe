@@ -215,6 +215,9 @@ class NldacapGrid(DienFileGrid):
             rows.append({"dong": d["dong"], "orig": v, "final": dict(v), "auto": {}})
         return rows
 
+    def lit_cua(self, r):
+        return so.so_lit(r["final"]["so_luong"]) or 0
+
     def _khoa_dong(self, r):
         return tuple(r["orig"].values())
 

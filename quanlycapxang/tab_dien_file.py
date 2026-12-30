@@ -3,6 +3,7 @@ tên file gốc + file đã điền; bên dưới 3 tab con, mỗi tab 1 sheet:
 - PETROLIMEX (dien_file_petrolimex.py): điền GV / Khóa / Số phiếu cho hóa đơn.
 - NLDACAP (dien_file_nldacap.py): thêm/sửa phiếu cấp xăng.
 - TONGHOP (tab_tong_hop_petrolimex.py): app tính sẵn, bấm nút để tạo sheet.
+Tab con thứ 4 CẢNH BÁO (dien_file_canh_bao.py): gom chỗ chưa chuẩn để sửa.
 
 File gốc không bị sửa: ghi ra file "... - đã điền.xlsx" (so.dich_ghi). Tab này
 chỉ giúp điền file, KHÔNG nhập dữ liệu từ file vào app.
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 import excel_export
 import so_cap_xang as so
 import tong_hop_petrolimex as th
+from dien_file_canh_bao import CanhBaoFile
 from dien_file_nldacap import NldacapGrid
 from dien_file_petrolimex import PetrolimexGrid
 from tab_tong_hop_petrolimex import TongHopPetrolimexTab
@@ -80,8 +82,12 @@ class DienFileTab(QWidget):
         self.tab_tonghop.truoc_khi_ghi = self._truoc_khi_tao_tonghop
         self.tabs = QTabWidget()
         self._con = ((self.tab_petrolimex, "PETROLIMEX"), (self.tab_nldacap, "NLDACAP"), (self.tab_tonghop, "TONGHOP"))
+        self.tab_canh_bao = CanhBaoFile(model, (self.tab_petrolimex, self.tab_nldacap))
         for w, ten in self._con:
             self.tabs.addTab(w, ten)
+        self.tabs.addTab(self.tab_canh_bao, "CẢNH BÁO")
+        self.tab_canh_bao.mo.connect(self._toi_canh_bao)
+        self.tab_canh_bao.so_luong_doi.connect(lambda n: self.tabs.setTabText(3, f"CẢNH BÁO ({n})" if n else "CẢNH BÁO"))
         root.addWidget(self.tabs, 1)
 
         for w in (self.tab_petrolimex, self.tab_nldacap):
@@ -108,6 +114,7 @@ class DienFileTab(QWidget):
         self.tab_petrolimex.dat_file(dung_duoc)
         self.tab_nldacap.dat_file(dung_duoc)
         self.tab_tonghop.dat_file(dung_duoc)
+        self.tab_canh_bao.refresh()
         self._ve_ten_file()
         self._ten_tab()
 
@@ -231,6 +238,7 @@ class DienFileTab(QWidget):
         for w, _ten in self._con:
             if w is not nguon:
                 w.file_vua_ghi(self._path)
+        self.tab_canh_bao.refresh()
         self.so_da_ghi.emit()
 
     def refresh(self):
@@ -249,3 +257,12 @@ class DienFileTab(QWidget):
             self._ve_ten_file()
         for w, _ten in self._con:
             w.refresh()
+        self.tab_canh_bao.refresh()
+
+    def _toi_canh_bao(self, w):
+        g = self.tab_petrolimex if w["nguon"].endswith("PETROLIMEX") else self.tab_nldacap
+        self.tabs.setCurrentWidget(g)
+        g.chi_hien(w["dong"], f"{w['loai']} - {w['ghi']}")
+
+    def mo_canh_bao(self):
+        self.tabs.setCurrentWidget(self.tab_canh_bao)
