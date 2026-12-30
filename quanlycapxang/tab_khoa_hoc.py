@@ -1,5 +1,6 @@
 """Tab KHÓA HỌC: xem các khóa trong docs/cap_xang_data.json (xuất bởi app
-quản lý giáo viên - nguồn khóa học DUY NHẤT, app này không thêm/xóa khóa).
+quản lý giáo viên) + khóa THÊM TAY để cấp xăng trước (khoa_hoc_store) - bên
+quản lý giáo viên có khóa đó thì bản chính thức ghi đè (khoa_tay.py).
 Bảng chi tiết khóa: bấm đúp ô "Số HV" hoặc "Định mức (lít/HV)" để SỬA TAY
 riêng cho (khóa, xe, giáo viên, ca) đó (dinh_muc_override_store) - để trống
 là quay về số gốc. Mọi tab khác tính theo số đã sửa.
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QPushButton,
     QScrollArea,
     QSplitter,
     QStyledItemDelegate,
@@ -32,11 +34,14 @@ from PySide6.QtWidgets import (
 from table_expand import add_expand_button
 import attach_files
 import dinh_muc_override_store
+import khoa_hoc_store
+import khoa_tay
 from excel_filter import SORT_ROLE as _SORT_ROLE
 from excel_filter import SortItem as _SortItem
 from excel_filter import TableFilter, num_sort_key
+from khoa_tay_dialog import KhoaTayDialog, ThongBaoGhiDe
 
-LIST_COLUMNS = ["Mã khóa", "Lớp", "Từ ngày", "Đến ngày", "Trạng thái", "Số xe", "Số HV"]
+LIST_COLUMNS = ["Mã khóa", "Lớp", "Từ ngày", "Đến ngày", "Trạng thái", "Số xe", "Số HV", "Nguồn"]
 GROUP_COLUMNS = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)",
                  "Điều chỉnh (+/- lít, lý do)", "Tổng định mức (lít)"]
 _COL_GV, _COL_XE, _COL_CA, _COL_HV, _COL_DM, _COL_DC, _COL_TONG = range(7)
@@ -108,6 +113,7 @@ class _DieuChinhDelegate(QStyledItemDelegate):
         QTimer.singleShot(0, lambda: self._on_commit(row, text))
 
 _MAU_SUA_TAY = QColor("#fff3b0")  # ô số đã sửa tay
+_MAU_THEM_TAY = QColor("#dbeafe")  # khóa thêm tay
 
 _COL_LIST_TU_NGAY = 2
 _TRANG_THAI_TAT_CA = "Tất cả"
@@ -136,6 +142,8 @@ def _ro_table(columns):
 class KhoaHocTab(QWidget):
     # Vừa sửa tay số HV/định mức - main.py vẽ lại các tab khác + đẩy lên GitHub.
     du_lieu_da_doi = Signal()
+    # Vừa thêm/sửa/xóa khóa thêm tay (model đã reload).
+    khoa_tay_da_doi = Signal()
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
@@ -167,8 +175,27 @@ class KhoaHocTab(QWidget):
         root.addWidget(scroll)
 
     def _build_list_box(self):
-        box = QGroupBox("Danh sách khóa học (từ app quản lý giáo viên)")
+        box = QGroupBox("Danh sách khóa học (từ app quản lý giáo viên + thêm tay)")
         v = QVBoxLayout(box)
+
+        row = QHBoxLayout()
+        b = QPushButton("+ Thêm khóa học...")
+        b.setObjectName("primary")
+        b.setToolTip("Thêm khóa mà app quản lý giáo viên chưa có, để cấp xăng trước.")
+        b.clicked.connect(self._them_khoa)
+        row.addWidget(b)
+        self.btn_sua_khoa = QPushButton("Sửa khóa thêm tay...")
+        self.btn_sua_khoa.clicked.connect(self._sua_khoa)
+        row.addWidget(self.btn_sua_khoa)
+        self.btn_xoa_khoa = QPushButton("Xóa khóa thêm tay")
+        self.btn_xoa_khoa.clicked.connect(self._xoa_khoa)
+        row.addWidget(self.btn_xoa_khoa)
+        self.btn_da_ghi_de = QPushButton("")
+        self.btn_da_ghi_de.setToolTip("Xem lại các khóa thêm tay đã được thông tin bên quản lý giáo viên ghi đè.")
+        self.btn_da_ghi_de.clicked.connect(self._xem_da_ghi_de)
+        row.addWidget(self.btn_da_ghi_de)
+        row.addStretch(1)
+        v.addLayout(row)
 
         row = QHBoxLayout()
         row.addWidget(QLabel("Tìm:"))
@@ -233,6 +260,9 @@ class KhoaHocTab(QWidget):
     # ---------------- danh sách ----------------
     def refresh(self):
         """Vẽ lại danh sách sau đồng bộ GitHub/model.reload."""
+        n = len(khoa_hoc_store.load()["da_ghi_de"])
+        self.btn_da_ghi_de.setText(f"Khóa đã được ghi đè ({n})")
+        self.btn_da_ghi_de.setVisible(n > 0)
         self._render_list()
 
     def _course_matches(self, c, needle):
@@ -272,6 +302,7 @@ class KhoaHocTab(QWidget):
                 (self.model.status_of(c), None),
                 (str(so_xe), so_xe),
                 (str(so_hv), so_hv),
+                ("Thêm tay" if c.get("them_tay") else "App quản lý GV", None),
             ]
             for col, (text, sort_key) in enumerate(values):
                 item = _SortItem(text)
@@ -279,6 +310,8 @@ class KhoaHocTab(QWidget):
                     item.setData(_SORT_ROLE, sort_key)
                 if col == 0:
                     item.setData(Qt.UserRole, c["ma_khoa"])
+                if c.get("them_tay"):
+                    item.setBackground(_MAU_THEM_TAY)
                 self.tbl_list.setItem(r, col, item)
         self.tbl_list.setSortingEnabled(True)
         self.tbl_list.col_filter.apply()
@@ -317,7 +350,52 @@ class KhoaHocTab(QWidget):
     def _on_selection_changed(self):
         ma_khoa = self._selected_ma_khoa()
         course = self._course_by_code(ma_khoa) if ma_khoa else None
+        tay = bool(course and course.get("them_tay"))
+        self.btn_sua_khoa.setEnabled(tay)
+        self.btn_xoa_khoa.setEnabled(tay)
         self._show_course(course)
+
+    # ---------------- khóa thêm tay ----------------
+    def _them_khoa(self):
+        self._mo_dialog(None)
+
+    def _sua_khoa(self):
+        course = self._course_by_code(self._selected_ma_khoa())
+        if course and course.get("them_tay"):
+            self._mo_dialog(course)
+
+    def _mo_dialog(self, course):
+        dlg = KhoaTayDialog(self.model, course, self)
+        if dlg.exec() != KhoaTayDialog.DialogCode.Accepted:
+            return
+        self.model.reload()
+        self.txt_tim.clear()
+        self.cbo_trang_thai.setCurrentIndex(0)
+        self.tbl_list.col_filter.clear_all()
+        self.refresh()
+        self._select_in_list(dlg.ma_khoa)
+        self.khoa_tay_da_doi.emit()
+
+    def _xoa_khoa(self):
+        course = self._course_by_code(self._selected_ma_khoa())
+        if not course or not course.get("them_tay"):
+            return
+        phieu = khoa_tay.phieu_cua(course["ma_khoa"])
+        if phieu:
+            QMessageBox.warning(self, "Chưa xóa được", f"Khóa {course['lop']} đã cấp {len(phieu)} phiếu. Xóa các phiếu đó "
+                                "ở tab CẤP XĂNG trước, hoặc sửa lại khóa này.")
+            return
+        nut = QMessageBox.StandardButton
+        if QMessageBox.question(self, "Xóa khóa thêm tay", f"Xóa khóa {course['lop']}?", nut.Yes | nut.No, nut.No) != nut.Yes:
+            return
+        dinh_muc_override_store.chuyen(course["ma_khoa"], course["ma_khoa"], lambda *_: None)
+        khoa_hoc_store.delete_course(course["ma_khoa"])
+        self.model.reload()
+        self.refresh()
+        self.khoa_tay_da_doi.emit()
+
+    def _xem_da_ghi_de(self):
+        ThongBaoGhiDe(khoa_hoc_store.load()["da_ghi_de"][::-1], lich_su=True, parent=self).exec()
 
     def _show_course(self, course):
         self.tbl_groups.setSortingEnabled(False)
@@ -329,9 +407,11 @@ class KhoaHocTab(QWidget):
             self.tbl_groups.setSortingEnabled(True)
             self.tbl_groups.col_filter.apply()
             return
-        self.box_detail.setTitle(f"Khóa {course['ma_khoa']} ({course.get('lop', '')})")
+        tam = course["ma_khoa"].startswith(khoa_tay.MA_TAM)
+        self.box_detail.setTitle(f"Khóa {course.get('lop', '')} (chưa có mã khóa)" if tam
+                                 else f"Khóa {course['ma_khoa']} ({course.get('lop', '')})")
         self.lbl_info.setText(
-            f"Từ {course.get('tu_ngay', '?')} đến {course.get('den_ngay', '?')} - "
+            ("Khóa THÊM TAY, chờ app quản lý giáo viên. " if course.get("them_tay") else "") + f"Từ {course.get('tu_ngay', '?')} đến {course.get('den_ngay', '?')} - "
             f"{self.model.status_of(course)}. Bấm đúp ô Số HV hoặc Định mức để sửa riêng cho "
             "khóa này (để trống = về số gốc); bấm đúp ô Điều chỉnh để cộng/trừ lít vào tổng "
             "định mức (vd \"+5 dư của khóa trước\"); ô tô vàng là số đã sửa tay."
@@ -463,7 +543,7 @@ class KhoaHocTab(QWidget):
         text, ok = self._ask_number(
             "Sửa số học viên",
             f"Số học viên tính xăng của {ai}.\n"
-            f"Số gốc (từ app quản lý giáo viên): {goc} HV.\n\n"
+            f"Số gốc ({'lúc thêm khóa' if course.get('them_tay') else 'từ app quản lý giáo viên'}): {goc} HV.\n\n"
             "Nhập số mới (để trống = dùng lại số gốc):",
             str(g.get("so_hoc_vien", 0)),
         )

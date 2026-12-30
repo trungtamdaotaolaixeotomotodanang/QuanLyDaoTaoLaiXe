@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
 
 import attach_files
 import cap_xang_store
+import khoa_tay
 from cap_xang_model import contrib_sub_tong, dieu_chinh_text, format_allowance_tooltip, tong_override
 from excel_filter import SORT_ROLE, SortItem, TableFilter, date_sort_key, num_sort_key
 from excel_export import GHI_CHU_TO_DO, ReportWorkbook, ask_report_path, show_export_done
@@ -287,9 +288,38 @@ class CapXangTab(QWidget):
         dở (số lượng, ghi chú..., kể cả đang sửa 1 phiếu) nếu vẫn đúng bộ
         giáo viên/khóa/xe đó - trước đây mỗi lần đồng bộ là form bị xóa trắng."""
         state = self._form_state()
+        ma, xe = self.cbo_khoa.currentData(), self.cbo_xe.currentText().strip()
         self._load_all_assignments()
+        ma_dang_co = {a["ma_khoa"] for a in self._all_assignments}
+        if ma and ma not in ma_dang_co:  # khóa thêm tay vừa được khóa chính thức thay
+            ma = khoa_tay.ma_moi_cua(ma)
+            if state:
+                gv, _ma, xe_cu = state["key"]
+                state["key"] = (gv, ma, xe_cu)
+        self._nap_lai_giao_vien()
+        # Nạp lại danh sách khóa (có thể vừa thêm khóa) rồi chọn lại như cũ.
+        self._set_combo_blank(self.cbo_khoa)
+        self._set_combo_blank(self.cbo_xe)
         self._on_selector_changed()
+        i = self.cbo_khoa.findData(ma) if ma else -1
+        if i >= 0 and i != self.cbo_khoa.currentIndex():
+            self._set_combo_blank(self.cbo_xe)
+            self.cbo_khoa.setCurrentIndex(i)
+        if i >= 0 and xe and xe != self.cbo_xe.currentText().strip() and self._la_bien_so_hop_le(xe):
+            self.cbo_xe.setCurrentText(xe)
+            self._on_selector_changed("xe")
         self._restore_form_state(state)
+
+    def _nap_lai_giao_vien(self):
+        """Đang chọn 1 giáo viên: thêm giáo viên mới vào danh sách, giữ tên đang chọn."""
+        ten = self.cbo_teacher.currentText().strip()
+        cu = {self.cbo_teacher.itemText(i) for i in range(self.cbo_teacher.count())}
+        if ten and cu != {a["giao_vien"] for a in self._all_assignments if a["giao_vien"]}:
+            self._repopulate_teacher_combo(self._all_assignments)
+            self.cbo_teacher.blockSignals(True)
+            self.cbo_teacher.setCurrentIndex(self.cbo_teacher.findText(ten))
+            self.cbo_teacher.setEditText(ten)
+            self.cbo_teacher.blockSignals(False)
 
     def _assignment_key(self):
         a = self._current_assignment
@@ -798,6 +828,8 @@ class CapXangTab(QWidget):
         labels = []
         for a in items:
             label = f"{a['ma_khoa']} ({a['lop']})"
+            if a["ma_khoa"].startswith(khoa_tay.MA_TAM):
+                label = f"{a['lop']} (thêm tay, chưa có mã khóa)"
             if a.get("tu_ngay") and a.get("den_ngay"):
                 label += f" [{a['tu_ngay']} → {a['den_ngay']}]"
             da_ket_thuc = a["status"] == "Đã đào tạo"

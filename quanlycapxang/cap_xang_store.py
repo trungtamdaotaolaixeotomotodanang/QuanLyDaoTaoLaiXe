@@ -60,6 +60,18 @@ def update_record(record_id, fields):
     _save(data)
 
 
+def doi_khoa(ma_cu, ma_moi, lop):
+    """Chuyển mọi phiếu của khóa `ma_cu` sang (ma_moi, lop) - khóa thêm tay vừa
+    có bản chính thức hoặc đổi mã (khoa_tay.py). -> các phiếu đã chuyển."""
+    data = load()
+    doi = [r for r in data["records"] if r.get("ma_khoa") == ma_cu]
+    for r in doi:
+        r["ma_khoa"], r["lop"] = ma_moi, lop
+    if doi:
+        _save(data)
+    return doi
+
+
 def delete_records(record_ids):
     """Xóa nhiều phiếu cùng lúc (xem tab_tong_hop_cap_xang.py _on_delete_selected).
     Tự backup toàn bộ dữ liệu TRƯỚC khi xóa vào BACKUP_FILE (ghi đè bản cũ) -

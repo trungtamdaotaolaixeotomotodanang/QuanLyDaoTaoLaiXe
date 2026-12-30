@@ -1,3 +1,4 @@
+import json
 import sys
 
 from PySide6.QtCore import QThread, QTimer, Signal
@@ -14,11 +15,14 @@ from PySide6.QtWidgets import (
 
 import data_repo
 import git_sync
+import khoa_hoc_store
+import khoa_tay
 from cap_xang_model import CapXangModel
 from runtime_paths import app_dir
 import so_cap_xang
 import ui_sizes
 from style import apply_style
+from khoa_tay_dialog import ThongBaoGhiDe
 from tab_canh_bao import CanhBaoTab
 from tab_cap_xang import CapXangTab
 from tab_dien_file import DienFileTab
@@ -174,6 +178,7 @@ class MainWindow(QMainWindow):
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
+        self.tab_khoa_hoc.khoa_tay_da_doi.connect(self._on_khoa_tay_doi)
         self.tab_dien_file.so_da_ghi.connect(self._on_so_da_ghi)
         self.tab_dien_file.file_da_doi.connect(self._on_doi_file_so)
         self.tab_petrolimex.da_ghi.connect(self._on_bang_ke_da_ghi)
@@ -185,6 +190,7 @@ class MainWindow(QMainWindow):
 
         # Lấy dữ liệu mới nhất ngay lúc mở app (hoãn 0ms để cửa sổ hiện ra
         # trước, không chặn chờ mạng) + định kỳ 10 phút/lần sau đó.
+        QTimer.singleShot(0, self._ghi_de_khoa_tay)
         QTimer.singleShot(0, self._queue_sync)
         # Lấy luôn thư mục dữ liệu chung DuLieuGTCC về (chỉ lúc mở app).
         QTimer.singleShot(0, self._pull_data_repo)
@@ -272,6 +278,8 @@ class MainWindow(QMainWindow):
         self._data_push_worker.start()
 
     def _on_data_push_done(self, result):
+        if self._data_push_worker is not None:
+            self._data_push_worker.wait()  # như _on_git_done
         self._data_push_worker = None
         self._loi_data_repo = "" if result["ok"] else result["message"]
         if result.get("backups"):
@@ -280,6 +288,40 @@ class MainWindow(QMainWindow):
         if self._dang_cho_data_push:
             self._dang_cho_data_push = False
             self._day_kho_du_lieu()
+
+    def _ve_lai_moi_tab(self):
+        for tab in (self.tab_dinh_muc_xang, self.tab_cap_xang, self.tab_tong_hop_cap_xang, self.tab_khoa_hoc,
+                    self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh, self.tab_canh_bao):
+            tab.refresh()
+
+    def _on_khoa_tay_doi(self):
+        """Vừa thêm/sửa/xóa khóa thêm tay (sửa xong có thể trùng khóa chính thức)."""
+        if not self._ghi_de_khoa_tay():
+            self._ve_lai_moi_tab()
+        self._queue_push()
+
+    def _ghi_de_khoa_tay(self):
+        """App quản lý giáo viên đã có khóa thêm tay nào thì ghi đè bằng thông tin
+        chính thức, rồi báo người dùng. -> True nếu có đổi (đã vẽ lại các tab)."""
+        _moi, doi = khoa_tay.ghi_de(self.model)
+        if doi:
+            self.model.reload()
+            self._ve_lai_moi_tab()
+            self._queue_push()
+        self._bao_da_ghi_de()
+        return doi
+
+    def _bao_da_ghi_de(self):
+        """Hiện các khóa đã ghi đè mà máy này chưa báo (kể cả do máy khác làm).
+        Không dùng exec(): hộp thoại không được chặn hàng đợi git."""
+        st = so_cap_xang._settings()
+        da_xem = set(json.loads(str(st.value("khoa_ghi_de_da_xem", "") or "[]")))
+        muc = [m for m in khoa_hoc_store.load()["da_ghi_de"] if m["id"] not in da_xem]
+        if not muc:
+            return
+        st.setValue("khoa_ghi_de_da_xem", json.dumps(sorted(da_xem | {m["id"] for m in muc})))
+        self._dlg_ghi_de = ThongBaoGhiDe(muc, parent=self)
+        self._dlg_ghi_de.open()
 
     def _on_khoa_hoc_doi(self):
         """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính
@@ -320,19 +362,17 @@ class MainWindow(QMainWindow):
             worker.start()
 
     def _on_git_done(self, kind, ok, message, changed):
+        # Tín hiệu tới TRƯỚC khi thread kết thúc hẳn: bỏ đối tượng QThread lúc
+        # nó còn chạy là Qt tắt ngang cả app - phải chờ (rất ngắn) rồi mới bỏ.
+        if self._git_worker is not None:
+            self._git_worker.wait()
         self._git_worker = None
         if changed:
             # CHỈ vẽ lại khi dữ liệu thật sự đổi (máy khác đẩy phiếu/khóa mới)
             # - mỗi lần refresh() là 1 lần đụng vào form đang nhập dở.
             self.model.reload()
-            self.tab_dinh_muc_xang.refresh()
-            self.tab_cap_xang.refresh()
-            self.tab_tong_hop_cap_xang.refresh()
-            self.tab_khoa_hoc.refresh()
-            self.tab_dien_file.refresh()
-            self.tab_petrolimex.refresh()
-            self.tab_qua_trinh.refresh()
-            self.tab_canh_bao.refresh()
+            if not self._ghi_de_khoa_tay():
+                self._ve_lai_moi_tab()
         if kind == "sync":
             # Lỗi mạng lúc tự sync - BỎ QUA ÂM THẦM ("best-effort"), lượt 10
             # phút sau tự thử lại. Riêng XUNG ĐỘT thì không tự hết - báo đỏ.

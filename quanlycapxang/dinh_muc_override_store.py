@@ -113,6 +113,32 @@ def clear_override(ma_khoa, xe, giao_vien, ca=None):
     _save(data)
 
 
+def co_ma(ma_khoa):
+    data = load()
+    return any(v.get("ma_khoa") == ma_khoa for muc in ("overrides", "so_hoc_vien", "dieu_chinh")
+               for v in data[muc].values())
+
+
+def chuyen(ma_cu, ma_moi, dich):
+    """Chuyển mọi số sửa tay của khóa `ma_cu` sang `ma_moi`. dich(mục, xe, gv,
+    ca) -> (xe, gv, ca) mới, None = bỏ. Chỗ mới đã có số thì giữ số đó."""
+    data = load()
+    doi = False
+    for muc in ("overrides", "so_hoc_vien", "dieu_chinh"):
+        cu = {k: v for k, v in data[muc].items() if v.get("ma_khoa") == ma_cu}
+        for k in cu:
+            del data[muc][k]
+        for k, v in cu.items():
+            kq = dich(muc, v.get("xe", ""), v.get("giao_vien", ""), v.get("ca", "") or "")
+            if kq is not None:
+                xe, gv, ca = kq
+                data[muc].setdefault(_key(ma_moi, xe, gv, ca),
+                                     {**v, "ma_khoa": ma_moi, "xe": xe, "giao_vien": gv, "ca": ca})
+        doi = doi or bool(cu)
+    if doi:
+        _save(data)
+
+
 # ---------------- số học viên sửa tay ----------------
 def find_so_hoc_vien(so_hv_overrides, ma_khoa, xe, giao_vien, ca=""):
     """Tra số HV sửa tay trong load()["so_hoc_vien"] -> mục {"so_hoc_vien",

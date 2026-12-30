@@ -12,6 +12,8 @@ import attach_files
 import cap_xang_store
 import dinh_muc_override_store
 import fuel_norm
+import khoa_hoc_store
+import khoa_tay
 
 
 def _parse_date(text):
@@ -123,9 +125,14 @@ class CapXangModel:
             raw = {"generated_at": "", "courses": []}
         self.generated_at = raw.get("generated_at", "")
         self.courses = raw.get("courses", [])
+        # Khóa thêm tay (tab KHÓA HỌC) mà app quản lý giáo viên đã có thì bỏ, dùng
+        # bản chính thức - khoa_tay.ghi_de() chuyển nốt phiếu sang mã chính thức.
+        self.courses += [
+            {**c, "them_tay": True} for c in khoa_hoc_store.load()["courses"]
+            if khoa_tay.khoa_trung(c, self.courses) is None
+        ]
         self.apply_so_hoc_vien_overrides()
         self.all_teacher_names = set(raw.get("teachers", []))
-        # Khóa học CHỈ lấy từ app quản lý giáo viên (không còn khóa thêm tay).
 
         self.dinh_muc_by_plate, self.dinh_muc_by_plate_teacher = fuel_norm.build_lookup(
             fuel_norm.load_rows()
@@ -459,6 +466,17 @@ class CapXangModel:
                 ) if dieu_chinh else None
                 g["dieu_chinh_lit"] = (dc or {}).get("lit") or 0.0
                 g["dieu_chinh_ghi_chu"] = (dc or {}).get("ghi_chu", "")
+
+    @staticmethod
+    def voi_so_hv_sua_tay(course):
+        """Bản sao khóa với số HV đã tính phần sửa tay."""
+        so_hv = dinh_muc_override_store.load()["so_hoc_vien"]
+        groups = []
+        for g in course.get("groups", []):
+            ov = dinh_muc_override_store.find_so_hoc_vien(
+                so_hv, course["ma_khoa"], g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", ""))
+            groups.append({**g, "so_hoc_vien": ov["so_hoc_vien"] if ov else g.get("so_hoc_vien", 0) or 0})
+        return {**course, "groups": groups}
 
     def set_so_hoc_vien_override(self, ma_khoa, xe, giao_vien, ca, so_hoc_vien):
         dinh_muc_override_store.set_so_hoc_vien(ma_khoa, xe, giao_vien, ca, so_hoc_vien)
