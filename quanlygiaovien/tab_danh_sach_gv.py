@@ -50,6 +50,7 @@ import attach_files
 from export_done import show_export_done
 import detail_dialog
 import publish_data
+import quyen
 import roster_xml
 from photo_crop_dialog import PhotoCropDialog
 from style import icon as _icon
@@ -164,7 +165,8 @@ class DanhSachGiaoVienTab(QWidget):
         right_layout.addWidget(self.chk_qr_photo)
 
         hang_row = QHBoxLayout()
-        hang_row.addWidget(QLabel("Dạy lái xe hạng:"))
+        self.lbl_hang = QLabel("Dạy lái xe hạng:")
+        hang_row.addWidget(self.lbl_hang)
         self.txt_hang = QComboBox()
         self.txt_hang.setEditable(True)
         self.txt_hang.addItems(CAC_HANG_LAI_XE)
@@ -204,6 +206,14 @@ class DanhSachGiaoVienTab(QWidget):
         splitter.addWidget(right)
         splitter.setStretchFactor(0, 1)
         splitter.setStretchFactor(1, 2)
+
+        if quyen.la_khach():
+            for w in (
+                self.btn_choose_photo, self.btn_paste_photo, self.btn_remove_photo,
+                self.btn_edit_photo, self.chk_qr_photo, self.lbl_hang, self.txt_hang,
+                self.btn_save_hang, self.btn_export_one, self.btn_export_all,
+            ):
+                w.hide()  # khách chỉ xem + xuất Excel (hạng vẫn hiện trên thẻ)
 
         self._set_detail_enabled(False)
 

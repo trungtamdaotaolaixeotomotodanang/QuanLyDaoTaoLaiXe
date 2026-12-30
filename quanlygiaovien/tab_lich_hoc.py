@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 import attach_files
 import publish_data
+import quyen
 from style import icon as _icon
 
 
@@ -65,6 +66,8 @@ class _LichHocDetailDialog(QDialog):
             "khai chỉ hiện đúng file này sau khi bạn bấm \"Cập nhật && Đăng lên web\" ở tab "
             "CẬP NHẬT WEB."
         )
+        if quyen.la_khach():
+            note.setText("Dòng tô đỏ là khóa chưa có file lịch học khớp.")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -80,6 +83,7 @@ class _LichHocDetailDialog(QDialog):
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(False)
+        self.table.setColumnHidden(3, quyen.la_khach())  # nút Chọn file/Cập nhật
         layout.addWidget(self.table, 1)
 
         btn_row = QHBoxLayout()
@@ -221,6 +225,8 @@ class LichHocTab(QWidget):
             "Xem tổng quan mọi khóa và file lịch học khớp với khóa đó - cập nhật "
             "lại file đúng, hoặc chọn file cho khóa chưa có, ngay tại đây."
         )
+        if quyen.la_khach():
+            self.btn_detail.setToolTip("Xem tổng quan mọi khóa và file lịch học khớp với khóa đó.")
         self.btn_detail.clicked.connect(self._open_detail_dialog)
         top.addWidget(self.btn_detail)
         layout.addLayout(top)

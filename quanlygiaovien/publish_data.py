@@ -37,6 +37,7 @@ from pathlib import Path
 import attach_files
 import convert_excel_to_json
 import data_repo
+import quyen
 import git_publish
 import roster_xml
 from data_model import DataModel
@@ -136,6 +137,8 @@ def load_app_settings():
 
 
 def save_app_settings(settings):
+    if quyen.la_khach():
+        return  # khách: cột đang ẩn, ô mẫu in... chỉ dùng trong lần mở này
     APP_SETTINGS_FILE.write_text(
         json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -167,6 +170,7 @@ def load_giao_vien_extra():
     return {}
 
 
+@quyen.chan_khach
 def save_giao_vien_extra(data):
     GV_EXTRA_FILE.write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -207,6 +211,7 @@ def load_xe_extra():
     return {}
 
 
+@quyen.chan_khach
 def save_xe_extra(data):
     XE_EXTRA_FILE.write_text(
         json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -234,6 +239,7 @@ def load_ten_gv_overrides():
     return _load_json_safe(TEN_GV_OVERRIDES_FILE)
 
 
+@quyen.chan_khach
 def save_ten_gv_overrides(data):
     SHARED_DATA_DIR.mkdir(exist_ok=True)
     TEN_GV_OVERRIDES_FILE.write_text(
@@ -241,6 +247,7 @@ def save_ten_gv_overrides(data):
     )
 
 
+@quyen.chan_khach
 def set_ten_gv_override(ten_goc, value):
     """value: mã GV đúng (string) nếu tên này là viết tắt/ghi sai của 1 giáo
     viên khác, hoặc "ignore" nếu giáo viên đã nghỉ. Đăng lên web ngay (giống
@@ -261,6 +268,7 @@ def load_ngay_hoc_overrides():
     return _load_json_safe(NGAY_HOC_OVERRIDES_FILE)
 
 
+@quyen.chan_khach
 def save_ngay_hoc_overrides(data):
     SHARED_DATA_DIR.mkdir(exist_ok=True)
     NGAY_HOC_OVERRIDES_FILE.write_text(
@@ -309,6 +317,7 @@ def _update_course_dates_in_public_data(ma_khoa, tu_ngay, den_ngay):
     return changed
 
 
+@quyen.chan_khach
 def set_ngay_hoc_overrides_bulk(changes):
     """Gán tay ngày bắt đầu/kết thúc cho NHIỀU khóa cùng lúc (xem tab PHÂN
     XE - nút "Lưu thay đổi"), dùng khi file Excel "Sổ phân công GV" chưa có
@@ -337,6 +346,7 @@ def set_ngay_hoc_overrides_bulk(changes):
     return git_publish.push_public_data(message)
 
 
+@quyen.chan_khach
 def replace_course_in_data_json(new_course):
     """Thay dữ liệu 1 khóa trong data.json bằng bản vừa đọc lại từ file
     Excel nguồn của khóa đó (xem tab PHÂN XE - nút "Tải lại từ Excel",
@@ -581,6 +591,7 @@ def merge_default_bien_che(paths):
     return merge_kind_files("bien_che_files", paths)
 
 
+@quyen.chan_khach
 def copy_into_kind_dir(kind, src):
     """Chép 1 file vào thư mục mặc định của loại nguồn (nút "Thêm...").
     Trả (đường dẫn mới, None) hoặc (None, lý do lỗi). File đã nằm trong thư
@@ -601,6 +612,7 @@ def copy_into_kind_dir(kind, src):
     return dst.as_posix(), None
 
 
+@quyen.chan_khach
 def import_into_kind_dir(kind, src):
     """Như copy_into_kind_dir, nhưng thư mục đã có file CÙNG TÊN thì dùng
     luôn file đó (không báo lỗi) - dùng khi gán file lịch học cho 1 khóa
@@ -615,6 +627,7 @@ def import_into_kind_dir(kind, src):
     return Path(src).as_posix(), False, None
 
 
+@quyen.chan_khach
 def delete_from_kind_dir(kind, path):
     """Xóa hẳn 1 file khỏi thư mục mặc định của loại nguồn (nút "Xóa") -
     lần đồng bộ sau sẽ xóa theo trên các máy khác. Vẫn lấy lại được từ lịch
@@ -632,6 +645,7 @@ def copy_into_default_bien_che(src):
     return copy_into_kind_dir("bien_che_files", src)
 
 
+@quyen.chan_khach
 def delete_from_default_bien_che(path):
     return delete_from_kind_dir("bien_che_files", path)
 
@@ -694,6 +708,7 @@ def load_data_sources():
     return apply_auto_sources(saved)
 
 
+@quyen.chan_khach
 def save_data_sources(sources):
     DATA_SOURCES_FILE.write_text(
         json.dumps(sources, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -708,6 +723,7 @@ def load_lich_hoc_overrides():
     return _load_json_safe(LICH_HOC_OVERRIDES_FILE)
 
 
+@quyen.chan_khach
 def save_lich_hoc_overrides(data):
     SHARED_DATA_DIR.mkdir(exist_ok=True)
     LICH_HOC_OVERRIDES_FILE.write_text(
@@ -715,6 +731,7 @@ def save_lich_hoc_overrides(data):
     )
 
 
+@quyen.chan_khach
 def set_lich_hoc_override(ma_khoa, ten_file):
     """Gán tay file lịch học (theo TÊN FILE) cho 1 khóa, đăng lên web ngay
     (giống set_ten_gv_override/add_teacher_photo) để máy khác cũng thấy
@@ -847,6 +864,7 @@ def _is_bao_luu(ghi_chu):
     return text == "BAO LUU"
 
 
+@quyen.chan_khach
 def run_pipeline(sources=None):
     """Chạy toàn bộ pipeline theo data_sources.json (hoặc sources truyền vào).
     Trả về dict kết quả để hiển thị cho người dùng."""
@@ -1255,6 +1273,7 @@ def teacher_photo_path(ma_gv):
     return path
 
 
+@quyen.chan_khach
 def add_teacher_photo(ma_gv, ten, src_path):
     """Thêm/đổi ảnh đại diện 1 giáo viên và đăng ngay lên web.
     Trả về (ok: bool, message: str)."""
@@ -1280,6 +1299,7 @@ def add_teacher_photo(ma_gv, ten, src_path):
     return git_publish.push_public_data(f"Thêm ảnh giáo viên {ten} ({ma_gv})")
 
 
+@quyen.chan_khach
 def remove_teacher_photo(ma_gv, ten):
     """Xóa ảnh đại diện 1 giáo viên (local + public) và đăng ngay lên web.
     Trả về (ok: bool, message: str)."""

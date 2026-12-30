@@ -20,6 +20,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
+import quyen
 from runtime_paths import app_dir
 
 DATA_REPO_NAME = "DuLieuGTCC"
@@ -178,6 +179,7 @@ def _fetch_and_merge(root, branch):
 def sync(push=False, reason="Cập nhật dữ liệu"):
     """Lấy dữ liệu mới nhất về (và đẩy thay đổi của máy này lên nếu push).
     Trả dict: ok, message, backups (file bị xung đột đã sao lưu)."""
+    push = push and not quyen.la_khach()
     root = data_root()
     if root is None:
         return {"ok": False, "message": f"Không tìm thấy thư mục {DATA_REPO_NAME} "

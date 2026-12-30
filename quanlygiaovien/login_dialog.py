@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import quyen
 from runtime_paths import app_dir
 
 APP_DIR = app_dir()
@@ -33,7 +34,7 @@ class LoginDialog(QDialog):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Đăng nhập")
-        self.setFixedSize(400, 500)
+        self.setFixedSize(400, 540)
         if _ICON_FILE.exists():
             self.setWindowIcon(QIcon(str(_ICON_FILE)))
 
@@ -62,6 +63,14 @@ class LoginDialog(QDialog):
                 color: #b3261e;
                 font-size: 9.5pt;
             }
+            QPushButton#khach {
+                background: transparent;
+                border: none;
+                color: #2f6fed;
+                text-decoration: underline;
+                padding: 4px;
+            }
+            QPushButton#khach:hover { color: #122a6e; }
             QLineEdit {
                 padding: 9px 10px;
                 font-size: 10.5pt;
@@ -125,6 +134,15 @@ class LoginDialog(QDialog):
         btn_login.clicked.connect(self._on_login)
         card_layout.addWidget(btn_login)
 
+        # autoDefault tắt: Enter ở ô mật khẩu không được bấm nhầm nút này.
+        self.btn_khach = QPushButton("Đăng nhập với tư cách khách")
+        self.btn_khach.setObjectName("khach")
+        self.btn_khach.setAutoDefault(False)
+        self.btn_khach.setCursor(Qt.PointingHandCursor)
+        self.btn_khach.setToolTip("Không cần mật khẩu - chỉ xem và xuất Excel, không sửa được dữ liệu.")
+        self.btn_khach.clicked.connect(self._on_khach)
+        card_layout.addWidget(self.btn_khach)
+
         outer.addWidget(card)
 
         self.txt_user.setFocus()
@@ -132,10 +150,15 @@ class LoginDialog(QDialog):
     def _clear_error(self):
         self.lbl_error.setText("")
 
+    def _on_khach(self):
+        quyen.dat_khach(True)
+        self.accept()
+
     def _on_login(self):
         user = self.txt_user.text().strip()
         pw_hash = hashlib.sha256(self.txt_pass.text().encode("utf-8")).hexdigest()
         if user == _USERNAME and pw_hash == _PASSWORD_HASH:
+            quyen.dat_khach(False)
             self.accept()
             return
         self.lbl_error.setText("Sai tên đăng nhập hoặc mật khẩu.")

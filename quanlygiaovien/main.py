@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 import git_publish
 import publish_data
+import quyen
 import ui_sizes
 import roster_xml
 from data_model import DataModel
@@ -55,6 +56,8 @@ class MainWindow(QMainWindow):
     def __init__(self, model):
         super().__init__()
         self.setWindowTitle("Quản lý đào tạo lái xe - Tra cứu giáo viên / xe / lịch học")
+        if quyen.la_khach():
+            self.setWindowTitle(self.windowTitle() + " - KHÁCH (chỉ xem và xuất Excel)")
         self.resize(1200, 850)
         self.model = model
 
@@ -67,7 +70,10 @@ class MainWindow(QMainWindow):
         self.tab_ket_qua_sat_hach = KetQuaSatHachTab(model)
 
         tabs = QTabWidget()
-        tabs.addTab(self.tab_cap_nhat_web, "CẬP NHẬT WEB")
+        # Khách không thấy tab CẬP NHẬT WEB (có cả mật khẩu hồ sơ web); tab vẫn
+        # được tạo để tự lấy dữ liệu mới về cho các tab khác.
+        if not quyen.la_khach():
+            tabs.addTab(self.tab_cap_nhat_web, "CẬP NHẬT WEB")
         tabs.addTab(self.tab_danh_sach_gv, "DANH SÁCH GIÁO VIÊN")
         tabs.addTab(self.tab_tra_cuu, "TRA CỨU")
         tabs.addTab(self.tab_phan_xe, "PHÂN XE")

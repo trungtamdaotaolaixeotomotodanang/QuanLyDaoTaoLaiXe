@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 
+import quyen
 from runtime_paths import app_dir
 
 APP_DIR = app_dir()
@@ -94,6 +95,8 @@ def sync_from_remote():
 @_locked
 def push_public_data(commit_message):
     """Trả về (ok: bool, message: str)."""
+    if quyen.la_khach():
+        return False, "Tài khoản khách chỉ được xem và xuất Excel."
     existing = [f for f in FILES_TO_PUBLISH if (REPO_ROOT / f).exists()]
     if not existing:
         return False, "Không có file dữ liệu công khai nào để cập nhật."

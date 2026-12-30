@@ -27,6 +27,7 @@ import exam_extras
 from exam_extras import StudentExamDetail, exam_extra_values
 import data_model
 import publish_data
+import quyen
 import roster_xml
 from style import icon as _icon
 
@@ -79,6 +80,11 @@ class _PhanXeDetailDialog(QDialog):
             "hiển thị); riêng \"Tải lại từ Excel\" (số học viên, xe/nhóm...) chỉ cập nhật trên "
             "máy này, vẫn cần bấm \"Cập nhật && Đăng lên web\" ở tab CẬP NHẬT WEB để đăng lên web."
         )
+        if quyen.la_khach():
+            note.setText(
+                "Dòng tô đỏ nhạt là khóa chưa có đủ ngày bắt đầu/kết thúc; ô tô vàng là khóa có "
+                "khả năng thiếu dữ liệu (0 học viên, 0 xe/nhóm, hoặc có nhóm thiếu xe/giáo viên)."
+            )
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -114,6 +120,11 @@ class _PhanXeDetailDialog(QDialog):
         btn_close.clicked.connect(self.accept)
         btn_row.addWidget(btn_close)
         layout.addLayout(btn_row)
+
+        if quyen.la_khach():
+            self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+            self.table.setColumnHidden(7, True)  # Mở Excel gốc / Tải lại từ Excel
+            self.btn_save_all.hide()
 
         self._reload_table()
         self.table.setSortingEnabled(True)
@@ -334,6 +345,8 @@ class PhanXeTab(QWidget):
             "Xem tổng quan ngày bắt đầu/kết thúc mọi khóa - sửa trực tiếp khóa chưa có "
             "ngày, hoặc mở file Excel gốc để sửa rồi tải lại."
         )
+        if quyen.la_khach():
+            self.btn_detail.setToolTip("Xem tổng quan ngày bắt đầu/kết thúc mọi khóa.")
         self.btn_detail.clicked.connect(self._open_detail_dialog)
         top.addWidget(self.btn_detail)
         self.lbl_summary = QLabel("")

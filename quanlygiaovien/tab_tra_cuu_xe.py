@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 import attach_files
 import detail_dialog
 import publish_data
+import quyen
 import roster_xml
 from style import icon as _icon
 
@@ -139,6 +140,10 @@ class TraCuuXeTab(QWidget):
         self.btn_save_xe_link.clicked.connect(self._on_save_xe_link)
         link_row.addWidget(self.btn_save_xe_link)
         right_layout.addLayout(link_row)
+        if quyen.la_khach():
+            self.txt_xe_link.setReadOnly(True)
+            self.txt_xe_link.setPlaceholderText("")
+            self.btn_save_xe_link.hide()
         self.txt_xe_link.textChanged.connect(self._show_doc)
 
         splitter = QSplitter(Qt.Vertical)
