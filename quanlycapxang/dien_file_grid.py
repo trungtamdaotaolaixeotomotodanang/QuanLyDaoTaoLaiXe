@@ -456,6 +456,10 @@ class DienFileGrid(QWidget):
         src = self._src(t)
         return self._rows[src] if src is not None else None
 
+    def _chu_de_tim(self, t):
+        """Chữ của dòng mà ô tìm dò vào (lớp con có thể thu hẹp)."""
+        return " ".join(self.tbl.item(t, c).text() for c in range(self._c_tt))
+
     def _hien_dong(self, t):
         r = self._dong(t)
         if r is None:
@@ -466,8 +470,7 @@ class DienFileGrid(QWidget):
             return False
         can = th._name_key(self.txt_tim.text())
         if can:
-            chu = " ".join(self.tbl.item(t, c).text() for c in range(self._c_tt))
-            return can in th._name_key(chu)
+            return can in th._name_key(self._chu_de_tim(t))
         return True
 
     def chi_hien(self, rows, ten=""):
