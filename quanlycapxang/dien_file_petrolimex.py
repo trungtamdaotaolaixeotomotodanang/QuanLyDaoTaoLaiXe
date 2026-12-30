@@ -18,6 +18,7 @@ class PetrolimexGrid(DienFileGrid):
     TIEU_DE = so.SHEET_HOA_DON
     COLUMNS = ["Dòng", "Ngày HĐ", "Số HĐ", "Hàng hóa", "Giá", "Số lượng", "Tổng tiền", "Mã tra cứu", "BSX",
                "GV quản lý", "Khóa", "Số phiếu", "Tình trạng", "Ghi chú (app)"]
+    BAM_LA_MO = ("gv", "khoa")
     EDIT = {9: "gv", 10: "khoa", 11: "so_phieu"}
     _phieu_index = lg.PhieuIndex([])  # chưa có file thì rỗng
 
@@ -88,9 +89,18 @@ class PetrolimexGrid(DienFileGrid):
 
     def _goi_y_dong(self, r, key):
         if key == "gv":
-            return lg.gv_choices(r["cands"])
+            # Xanh, xếp trên: GV đang dạy xe này đúng ngày hóa đơn, rồi GV được
+            # phân công xe này ở khóa khác (gần ngày hóa đơn trước).
+            out = [(v, nhan, True) for v, nhan in lg.gv_choices(r["cands"])]
+            co = {th._name_key(x[0]) for x in out}
+            h = r["h"]
+            for gv, lop, tu, den in dl.gv_cua_xe(self.model, h["bsx"], None if h["ngay_sai"] else lg.as_datetime(h["ngay"])):
+                if th._name_key(gv) not in co:
+                    co.add(th._name_key(gv))
+                    out.append((gv, f"{gv}  (xe này ở {lop}, {tu} - {den})", True))
+            return out
         if key == "khoa":
-            return lg.khoa_choices(r["cands"], r["final"]["gv"])
+            return [(v, nhan, True) for v, nhan in lg.khoa_choices(r["cands"], r["final"]["gv"])]
         h = r["h"]
         return self._phieu_index.choices(h["xe"], None if h["ngay_sai"] else h["ngay"], self._used.get(h["xe"], set()))
 

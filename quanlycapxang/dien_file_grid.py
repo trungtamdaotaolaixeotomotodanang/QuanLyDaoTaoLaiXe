@@ -7,8 +7,8 @@ Ctrl+C/Ctrl+V dán cả vùng, Ctrl+D chép ô trên cùng xuống các ô đang
 Delete xóa ô, Ctrl+Z hoàn tác, F4 nhảy tới ô trống kế tiếp.
 
 Chỉ ghi vào file khi bấm nút ghi. Lớp con cài các hàm có dòng "lớp con"."""
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
     QAbstractItemView,
@@ -36,6 +36,7 @@ from table_expand import add_expand_button
 
 _MAU = {lg.MUC_OK: QColor("#ffffff"), lg.MUC_TU_DIEN: QColor("#dbeafe"), lg.MUC_THIEU: QColor("#fff1dc"),
         lg.MUC_CANH_BAO: QColor("#fff3b0"), lg.MUC_LOI: QColor("#f8d0d0")}
+_MAU_GOI_Y = QColor("#c8efd2")  # gợi ý nhiều khả năng đúng (vd GV đang quản lý xe)
 _MAU_CHU = {lg.MUC_LOI: QColor("#b3261e"), lg.MUC_CANH_BAO: QColor("#8a6100"),
             lg.MUC_TU_DIEN: QColor("#1d4ed8"), lg.MUC_THIEU: QColor("#9a4d00"), lg.MUC_OK: QColor("#5b6372")}
 CHU_THICH_MAU = (
@@ -60,17 +61,42 @@ class _GoiYDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
         ed = QLineEdit(parent)
         goi_y = self.grid.goi_y(index.row(), index.column())
-        ed._gia_tri = {nhan: gt for gt, nhan in goi_y}
+        ed._gia_tri = {x[1]: x[0] for x in goi_y}
         if goi_y:
-            comp = QCompleter([nhan for _gt, nhan in goi_y], ed)
+            ds = QStandardItemModel(ed)
+            for x in goi_y:
+                it = QStandardItem(x[1])
+                if len(x) > 2 and x[2]:
+                    it.setBackground(_MAU_GOI_Y)
+                    f = it.font()
+                    f.setBold(True)
+                    it.setFont(f)
+                ds.appendRow(it)
+            comp = QCompleter(ds, ed)
             comp.setCaseSensitivity(Qt.CaseInsensitive)
             comp.setFilterMode(Qt.MatchContains)
             comp.setMaxVisibleItems(12)
             ed.setCompleter(comp)
-            comp.popup().setMinimumWidth(340)
+            comp.popup().setMinimumWidth(600 if any(len(x) > 2 for x in goi_y) else 340)
             comp.activated.connect(lambda *_: QTimer.singleShot(0, lambda: self._chon(ed)))
             QTimer.singleShot(0, lambda: self._mo_goi_y(ed))
         return ed
+
+    def eventFilter(self, ed, e):
+        """Bấm 1 lần là ô mở ra để chọn - các phím của cả bảng vẫn phải dùng
+        được: dán cả vùng từ Excel, Ctrl+Z khi chưa gõ gì trong ô."""
+        if e.type() == QEvent.Type.KeyPress and isinstance(ed, QLineEdit):
+            ham = None
+            if e.matches(QKeySequence.StandardKey.Paste) and any(
+                    c in QApplication.clipboard().text().rstrip("\r\n") for c in "\t\n"):
+                ham = self.grid.dan
+            elif e.matches(QKeySequence.StandardKey.Undo) and not ed.isUndoAvailable():
+                ham = self.grid.hoan_tac
+            if ham:
+                self.closeEditor.emit(ed, QAbstractItemDelegate.EndEditHint.RevertModelCache)
+                ham()
+                return True
+        return super().eventFilter(ed, e)
 
     @staticmethod
     def _mo_goi_y(ed):
@@ -148,6 +174,7 @@ class DienFileGrid(QWidget):
     TIEU_DE = ""
     COLUMNS = []         # gồm cả 2 cột cuối "Tình trạng", "Ghi chú (app)"
     EDIT = {}            # {cột: khóa}
+    BAM_LA_MO = ()       # khóa các cột bấm 1 lần là hiện danh sách gợi ý
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
@@ -180,7 +207,7 @@ class DienFileGrid(QWidget):
         raise NotImplementedError
 
     def _goi_y_dong(self, r, key):
-        """lớp con: -> [(giá trị, nhãn)]."""
+        """lớp con: -> [(giá trị, nhãn[, True = nhiều khả năng, tô xanh])]."""
         return []
 
     def _khoa_dong(self, r):
@@ -264,6 +291,7 @@ class DienFileGrid(QWidget):
         delegate = _GoiYDelegate(self)
         for c in self.EDIT:
             self.tbl.setItemDelegateForColumn(c, delegate)
+        self.tbl.clicked.connect(self._bam_o)
         root.addWidget(self.tbl, 1)
         add_expand_button(self.tbl, f"Sheet {self.TIEU_DE}")
         # Cột Ghi chú thường hẹp - hiện đủ lý do của dòng đang đứng ở đây.
@@ -477,6 +505,13 @@ class DienFileGrid(QWidget):
     def goi_y(self, t, col):
         r = self._dong(t)
         return self._goi_y_dong(r, self.EDIT[col]) if r is not None else []
+
+    def _bam_o(self, index):
+        """Bấm 1 lần vào ô (không giữ Ctrl/Shift, không quét vùng): mở gợi ý."""
+        if (self.EDIT.get(index.column()) in self.BAM_LA_MO and len(self.tbl.selectedIndexes()) == 1
+                and not QApplication.keyboardModifiers()
+                and self.tbl.state() != QAbstractItemView.State.EditingState):
+            self.tbl.edit(index)
 
     # ---------------- sửa ô ----------------
     def dat_o(self, thay_doi, hoan_tac=False):

@@ -112,6 +112,24 @@ def candidates_for_row(model, ngay_value, xe_value):
     return out
 
 
+def gv_cua_xe(model, xe_value, ngay_value):
+    """-> [(giáo viên, khóa, tu_ngay, den_ngay)] MỌI giáo viên được phân công xe
+    này ở bất kỳ khóa nào, khóa gần ngày hóa đơn nhất trước (mỗi GV 1 dòng)."""
+    xe = attach_files.normalize_plate(str(xe_value or ""))
+    ngay = parse_cell_date(ngay_value)
+    ds = []
+    for c in model.courses if xe else ():
+        tu, den = _parse_course_date(c.get("tu_ngay", "")), _parse_course_date(c.get("den_ngay", ""))
+        cach = max((tu - ngay).days, (ngay - den).days, 0) if tu and den and ngay else 99999
+        for g in c.get("groups", []):
+            if g.get("giao_vien") and attach_files.normalize_plate(g.get("xe", "")) == xe:
+                ds.append((cach, g["giao_vien"], c.get("lop", ""), c.get("tu_ngay", ""), c.get("den_ngay", "")))
+    out = {}
+    for _cach, gv, *khoa in sorted(ds, key=lambda x: x[0]):
+        out.setdefault(attach_files.normalize_name(gv), (gv, *khoa))
+    return list(out.values())
+
+
 def autofill_for_row(candidates):
     """-> (giao_vien_or_None, khoa_lop_or_None) - điền CHẮC CHẮN RIÊNG từng
     cột: cột nào mọi candidate đều cùng 1 giá trị thì điền cột đó, cột kia

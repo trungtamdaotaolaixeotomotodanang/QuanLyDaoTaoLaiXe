@@ -160,15 +160,15 @@ class BangKeGrid(PetrolimexGrid):
         if key == "so_phieu":
             return out
         gvn = th._name_key(r["final"]["gv"])
-        co = {th._name_key(v) for v, _ in out}
+        co = {th._name_key(x[0]) for x in out}
         for (gv, khoa), ngay in sorted(self._lich_su.get(r["h"]["xe"], {}).items(), key=lambda x: x[1], reverse=True):
             v = gv if key == "gv" else khoa
             if not v or th._name_key(v) in co or (key == "khoa" and gvn and th._name_key(gv) != gvn):
                 continue
             co.add(th._name_key(v))
-            out.append((v, f"{v}  (file tổng hợp ngày {ngay:%d/%m/%Y}: {gv} - {khoa})"))
-        if key == "khoa":
-            out.append((lg.KHOA_SH, "SH  (xe sát hạch - bên khác quản lý)"))
+            out.append((v, f"{v}  (file tổng hợp ngày {ngay:%d/%m/%Y}: {gv} - {khoa})", True))
+        if key == "khoa":  # xe không khớp khóa nào: nhiều khả năng là xe sát hạch
+            out.append((lg.KHOA_SH, "SH  (xe sát hạch - bên khác quản lý)", not out))
         # Xe không có trong phân công: gõ vài chữ để tìm trong mọi GV/khóa
         # đang học vào ngày hóa đơn.
         for gv, khoa in self._dang_hoc(r["h"]):
