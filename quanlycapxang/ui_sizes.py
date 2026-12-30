@@ -438,7 +438,9 @@ def _wrap_page(view):
         if isinstance(page, QScrollArea):
             return
         stack = page.parentWidget()
-        if stack is not None and isinstance(stack.parentWidget(), QTabWidget):
+        # Tab con nằm trong khung chia: không bọc riêng (hàng chọn số dòng sẽ khuất
+        # dưới thanh cuộn con) - để khung chia cao thêm và trang ngoài cuộn.
+        if stack is not None and isinstance(stack.parentWidget(), QTabWidget) and not _in_splitter(stack.parentWidget()):
             break
         page = stack
     if page is None or page.isWindow() or page.layout() is None:

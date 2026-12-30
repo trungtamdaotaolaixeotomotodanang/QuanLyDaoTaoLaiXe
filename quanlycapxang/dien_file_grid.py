@@ -247,14 +247,6 @@ class DienFileGrid(QWidget):
         self.btn_ghi.clicked.connect(self.ghi)
         row.addWidget(self.btn_ghi)
         self._nut_rieng(row)
-        self.btn_o_trong = QPushButton("Tới ô trống kế tiếp (F4)")
-        self.btn_o_trong.clicked.connect(self.toi_o_trong)
-        row.addWidget(self.btn_o_trong)
-        self.btn_can_xu_ly = QPushButton("Chỉ hiện dòng cần xử lý")
-        self.btn_can_xu_ly.setCheckable(True)
-        row.addWidget(self.btn_can_xu_ly)
-        self.btn_xoa_loc = QPushButton("Xóa lọc cột")
-        row.addWidget(self.btn_xoa_loc)
         self.txt_tim = QLineEdit()
         self.txt_tim.setPlaceholderText("Tìm biển số, giáo viên, khóa, số phiếu...")
         self.txt_tim.setClearButtonEnabled(True)
@@ -304,8 +296,6 @@ class DienFileGrid(QWidget):
         self.lbl_dong.setWordWrap(True)
         root.addWidget(self.lbl_dong)
         self.tbl.currentCellChanged.connect(lambda *_: self._ve_ghi_chu_dong())
-        self.btn_xoa_loc.clicked.connect(self.filter.clear_all)
-        self.btn_can_xu_ly.toggled.connect(lambda *_: self.filter.apply())
         self.txt_tim.textChanged.connect(lambda *_: self.filter.apply())
 
     # ---------------- nạp ----------------
@@ -351,8 +341,7 @@ class DienFileGrid(QWidget):
                 rows = self._doc_file(self._path)
             except Exception as e:  # đang mở dở/hỏng
                 loi = f"Không đọc được sheet {self.TIEU_DE}: {e}"
-        for b in (self.btn_ghi, self.btn_o_trong):
-            b.setEnabled(self._path is not None and not loi)
+        self.btn_ghi.setEnabled(self._path is not None and not loi)
         self._matcher = th._Matcher(self.model.courses)
         mat = 0
         if giu_lai:
@@ -471,8 +460,6 @@ class DienFileGrid(QWidget):
             return True
         if self._chi_dong is not None and id(r) not in self._chi_dong:
             return False
-        if self.btn_can_xu_ly.isChecked() and r["row_muc"] in (lg.MUC_OK, lg.MUC_TU_DIEN):
-            return False
         can = th._name_key(self.txt_tim.text())
         if can:
             return can in th._name_key(self._chu_de_tim(t))
@@ -483,7 +470,6 @@ class DienFileGrid(QWidget):
         self._chi_dong = None if rows is None else {id(r) for r in rows}
         if rows is not None:
             self.txt_tim.clear()
-            self.btn_can_xu_ly.setChecked(False)
             self.filter.clear_all()
             self.btn_bo_chi.setText(f"Đang chỉ hiện {len(self._chi_dong)} dòng: {ten[:110]}  -  bấm để hiện lại tất cả dòng")
         self.btn_bo_chi.setVisible(rows is not None)

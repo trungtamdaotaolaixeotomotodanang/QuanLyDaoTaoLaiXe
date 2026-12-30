@@ -47,8 +47,6 @@ class BangKeGrid(PetrolimexGrid):
         self._ngoai, self._lich_su = [], {}
         self.btn_ghi.setText("Lưu ra file kết quả")
         self.txt_tim.setPlaceholderText("Tìm theo Số HĐ...")
-        for b in (self.btn_o_trong, self.btn_can_xu_ly, self.btn_xoa_loc):
-            b.hide()  # tab này không dùng; F4 và lọc ở tiêu đề cột vẫn chạy
 
     def dat_bang_ke(self, goc, path, sheet, dong_tieu_de):
         if (goc, sheet) != (self.goc, self.sheet):
