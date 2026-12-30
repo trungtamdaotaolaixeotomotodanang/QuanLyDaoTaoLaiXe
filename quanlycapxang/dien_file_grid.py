@@ -218,6 +218,8 @@ class DienFileGrid(QWidget):
         """File đang đọc/điền (file đã điền nếu có, không thì file gốc)."""
         return so.file_dang_dung()
 
+    HANG_NUT_SAT_BANG = False  # True: hàng nút + ô tìm nằm ngay trên bảng, dưới phần chú thích
+
     def _nut_rieng(self, row):
         """lớp con: thêm nút vào hàng nút."""
 
@@ -257,7 +259,8 @@ class DienFileGrid(QWidget):
         self.txt_tim.setPlaceholderText("Tìm biển số, giáo viên, khóa, số phiếu...")
         self.txt_tim.setClearButtonEnabled(True)
         row.addWidget(self.txt_tim, 1)
-        root.addLayout(row)
+        if not self.HANG_NUT_SAT_BANG:
+            root.addLayout(row)
         self.btn_bo_chi = QPushButton("")
         self.btn_bo_chi.clicked.connect(lambda: self.chi_hien(None))
         self.btn_bo_chi.setVisible(False)
@@ -269,6 +272,8 @@ class DienFileGrid(QWidget):
         self.lbl_tom_tat.setWordWrap(True)
         self.lbl_tom_tat.setStyleSheet("font-weight: 700;")
         root.addWidget(self.lbl_tom_tat)
+        if self.HANG_NUT_SAT_BANG:
+            root.addLayout(row)
 
         n = len(self.COLUMNS)
         self._c_tt, self._c_note = n - 2, n - 1

@@ -39,6 +39,8 @@ _KEY_FILE, _KEY_SHEET = "petrolimex_file", "petrolimex_sheet"
 
 
 class BangKeGrid(PetrolimexGrid):
+    HANG_NUT_SAT_BANG = True
+
     def __init__(self, model, parent=None):
         super().__init__(model, parent)
         self.goc, self.sheet, self.dong_tieu_de = None, "", 1
