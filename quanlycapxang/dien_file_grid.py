@@ -187,6 +187,10 @@ class DienFileGrid(QWidget):
         """lớp con: nhận ra lại dòng này nếu file bị sửa/xê dịch dòng."""
         raise NotImplementedError
 
+    def _file_dung(self):
+        """File đang đọc/điền (file đã điền nếu có, không thì file gốc)."""
+        return so.file_dang_dung()
+
     def _nut_rieng(self, row):
         """lớp con: thêm nút vào hàng nút."""
 
@@ -607,7 +611,7 @@ class DienFileGrid(QWidget):
         """File bị sửa ở nơi khác (Excel, máy khác) từ lúc đọc: số dòng có thể
         đã xê dịch, ghi theo số dòng cũ là ghi nhầm - đọc lại và đặt lại phần
         đang sửa. -> True nếu phải dừng để người dùng xem lại."""
-        dung = so.file_dang_dung()
+        dung = self._file_dung()
         if dung != self._path:  # file đã điền vừa có thêm/bị xóa (máy khác gửi về)
             self._path, self._chu_ky = dung, None
         try:

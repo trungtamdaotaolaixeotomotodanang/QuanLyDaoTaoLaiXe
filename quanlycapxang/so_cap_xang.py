@@ -459,6 +459,8 @@ _NGUON_COT = {
     "ngay": ("ngày hđ",), "so_hd": ("số hđ",), "mst": ("mst",), "hang": ("hàng hóa",),
     "gia": ("giá",), "so_luong": ("số lượng",), "tien_ct": ("tiền ch",), "thue": ("tiền thuế",),
     "tong_tien": ("tổng tiền",), "ma_tc": ("mã tra cứu",), "bsx": ("bsx", "biển số"),
+    # Có khi file đã điền ở tab PETROLIMEX (tab_petrolimex.py).
+    "gv": ("gv", "giáo viên"), "khoa": ("khóa", "khoá"), "so_phieu": ("số phiếu",),
 }
 
 
@@ -522,6 +524,8 @@ def them_hoa_don(path, hoa_don):
             val = h.get(key)
             if key == "so_hd" and val is not None:
                 val = str(val).strip()
+            elif key == "so_phieu":
+                val = _so_phieu_value(val)
             cell = ws.cell(row, col)
             cell.value = val if val != "" else None
             if key == "ngay":

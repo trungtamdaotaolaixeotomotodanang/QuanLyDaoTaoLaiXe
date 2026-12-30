@@ -24,18 +24,25 @@ class PetrolimexGrid(DienFileGrid):
     def _nut_rieng(self, row):
         b = QPushButton("Thêm hóa đơn mới từ file bảng kê...")
         b.setToolTip("Chọn file bảng kê hóa đơn tải từ Petrolimex (vd BKeHDMST.xlsx) - app thêm vào cuối sheet "
-                     "các hóa đơn chưa có (so theo Mã tra cứu).")
-        b.clicked.connect(self._them_hoa_don)
+                     "các hóa đơn chưa có (so theo Mã tra cứu), kèm GV/Khóa/Số phiếu nếu file đã điền.")
+        b.clicked.connect(lambda: self.them_hoa_don())
         row.addWidget(b)
 
     def _doc_file(self, path):
         self._phieu_index = lg.PhieuIndex(cap_xang_store.load()["records"])
         rows = []
-        for h in th.load_petrolimex(path):
+        for h in self._doc_hoa_don(path):
             cands = [] if h["ngay_sai"] else dl.candidates_for_row(self.model, lg.as_datetime(h["ngay"]), h["bsx"])
             v = {k: h[k].strip() for k in ("gv", "khoa", "so_phieu")}
             rows.append({"dong": h["dong"], "h": h, "cands": cands, "orig": v, "final": dict(v), "auto": {}})
         return rows
+
+    def _doc_hoa_don(self, path):
+        return th.load_petrolimex(path)
+
+    def _dong_ngoai(self):
+        """Hóa đơn ở file khác, chỉ để đối chiếu số phiếu trùng."""
+        return []
 
     def lit_cua(self, r):
         return r["h"]["so_luong"]
@@ -64,7 +71,7 @@ class PetrolimexGrid(DienFileGrid):
 
     def _kiem_tra_cheo(self):
         data = [{"xe": r["h"]["xe"], "ngay": r["h"]["ngay"], "ngay_sai": r["h"]["ngay_sai"], "dong": r["dong"],
-                 "khoa": r["final"]["khoa"], "so_phieu": r["final"]["so_phieu"]} for r in self._rows]
+                 "khoa": r["final"]["khoa"], "so_phieu": r["final"]["so_phieu"]} for r in self._rows] + self._dong_ngoai()
         for r, sp in zip(self._rows, lg.check_so_phieu_all(data, self._phieu_index)):
             r["cheo_muc"], r["cheo_notes"] = {"so_phieu": sp["muc"]}, [sp["note"]]
         self._used = lg.used_so_phieu(data)
@@ -95,14 +102,17 @@ class PetrolimexGrid(DienFileGrid):
             for r in self._rows})
         return f"Đã ghi sheet PETROLIMEX ({n} dòng đổi giá trị).", bak
 
-    def _them_hoa_don(self):
+    def them_hoa_don(self, path=""):
         if self._path is None:
+            if path:
+                QMessageBox.warning(self, "Chưa thêm được", "File tổng hợp chưa dùng được - xem lý do ở đầu tab ĐIỀN FILE.")
             return
         if self.co_sua_tay():
             QMessageBox.information(self, "Còn ô chưa ghi", "Bấm Ghi vào file trước, rồi thêm hóa đơn mới.")
             return
-        path, _ = QFileDialog.getOpenFileName(self, "Chọn file bảng kê hóa đơn Petrolimex", str(self._path.parent),
-                                              "Excel Files (*.xlsx *.xlsm)")
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "Chọn file bảng kê hóa đơn Petrolimex", str(self._path.parent),
+                                                  "Excel Files (*.xlsx *.xlsm)")
         if not path:
             return
         try:
@@ -120,8 +130,8 @@ class PetrolimexGrid(DienFileGrid):
         ds = [h["ngay"] for h in moi]
         if not self.hoi("Thêm hóa đơn", f"File có {len(hoa_don)} hóa đơn, {len(moi)} hóa đơn CHƯA có trong sổ "
                                         f"(từ {min(ds):%d/%m/%Y} đến {max(ds):%d/%m/%Y}).\n\nThêm vào cuối sheet "
-                                        "PETROLIMEX? Sau đó app tự điền GV/Khóa cho các dòng mới - kiểm tra rồi "
-                                        "bấm Ghi vào file." + self.cau_ghi_vao()):
+                                        "PETROLIMEX? GV/Khóa/Số phiếu đã điền trong file được đưa vào theo; ô còn "
+                                        "trống app điền tiếp nếu đoán chắc - kiểm tra rồi bấm Ghi vào file." + self.cau_ghi_vao()):
             return
         try:
             n, bo, bak = so.them_hoa_don(self._path, hoa_don)

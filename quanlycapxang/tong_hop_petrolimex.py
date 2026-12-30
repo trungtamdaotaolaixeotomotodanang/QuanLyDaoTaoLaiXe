@@ -108,18 +108,19 @@ def find_petrolimex_file():
 _cache = {}
 
 
-def load_petrolimex(path):
+def load_petrolimex(path, sheet=None, dong_tieu_de=1):
     """Đọc sheet PETROLIMEX -> list hóa đơn (dict). Cache theo (đường dẫn,
-    giờ sửa, kích thước) - đọc lại khi file đổi."""
+    giờ sửa, kích thước) - đọc lại khi file đổi. sheet: đọc sheet khác (file
+    bảng kê tải về, có thể chưa có 3 cột GV/Khóa/Số phiếu -> để trống)."""
     import openpyxl
     path = Path(path)
     st = path.stat()
-    key = (str(path), st.st_mtime, st.st_size)
+    key = (str(path), st.st_mtime, st.st_size, sheet, dong_tieu_de)
     if key in _cache:
         return _cache[key]
     wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), data_only=True, read_only=True)
     try:
-        rows = list(wb[PETRO_SHEET].iter_rows(values_only=True))
+        rows = list(wb[sheet or PETRO_SHEET].iter_rows(min_row=dong_tieu_de, values_only=True))
     finally:
         wb.close()
     if not rows:
@@ -136,15 +137,15 @@ def load_petrolimex(path):
     c_so_hd = col("số hđ", default=1)
     c_ma_tc = col("mã tra cứu", default=9)
     c_bsx = col("bsx", "biển số", default=10)
-    c_gv = col("gv", "giáo viên", default=11)
-    c_khoa = col("khóa", "khoá", default=12)
-    c_so_phieu = col("số phiếu", default=13)
+    c_gv = col("gv", "giáo viên", default=None if sheet else 11)
+    c_khoa = col("khóa", "khoá", default=None if sheet else 12)
+    c_so_phieu = col("số phiếu", default=None if sheet else 13)
 
     def cell(r, i):
         return r[i] if i is not None and i < len(r) else None
 
     out = []
-    for n, r in enumerate(rows[1:], start=2):
+    for n, r in enumerate(rows[1:], start=dong_tieu_de + 1):
         ngay = _to_date(cell(r, c_ngay))
         if ngay is None:
             continue
@@ -172,7 +173,8 @@ def load_petrolimex(path):
             "so_phieu": _nfc(cell(r, c_so_phieu)).strip(),
             "ma_tc": _nfc(cell(r, c_ma_tc)).strip(),
         })
-    _cache.clear()
+    while len(_cache) >= 3:  # sổ tổng hợp + bảng kê đang điền
+        _cache.pop(next(iter(_cache)))
     _cache[key] = out
     return out
 
