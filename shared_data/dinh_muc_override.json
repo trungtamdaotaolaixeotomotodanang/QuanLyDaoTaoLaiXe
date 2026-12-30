@@ -10,5 +10,16 @@
       "updated_at": "29/12/2026 14:32"
     }
   },
-  "so_hoc_vien": {}
+  "so_hoc_vien": {},
+  "dieu_chinh": {
+    "48002K262045||43A27590||ĐINH SỸ LIÊM": {
+      "ma_khoa": "48002K262045",
+      "xe": "43A27590",
+      "giao_vien": "Đinh Sỹ Liêm",
+      "ca": "",
+      "lit": 8.0,
+      "ghi_chu": "( CỘNG 8 LÍT DƯ CỦA KHOÁ BK0826)",
+      "updated_at": "30/12/2026 11:00"
+    }
+  }
 }
