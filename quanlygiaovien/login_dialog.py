@@ -1,5 +1,5 @@
 """Màn hình đăng nhập - chặn trước khi vào app, hiện lúc khởi động (xem
-main.py). Tài khoản cố định (xem _USERNAME/_PASSWORD) - app này chỉ dùng
+main.py). Tài khoản cố định (xem _TAI_KHOAN) - app này chỉ dùng
 nội bộ 1 trung tâm, không cần quản lý nhiều người dùng."""
 import hashlib
 
@@ -21,11 +21,13 @@ APP_DIR = app_dir()
 _LOGO_FILE = APP_DIR / "login_logo.png"
 _ICON_FILE = APP_DIR / "app_icon.ico"
 
-_USERNAME = "LeLai"
 # Chỉ lưu hash (sha256) của mật khẩu trong code, không lưu plaintext - cùng
 # cách publish_data.py xử lý ho_so_password_hash, để không bị commit mật
-# khẩu dạng chữ thường vào lịch sử git.
-_PASSWORD_HASH = "d76ab39c6b8595a53b9d8bd31122f04bce3cc14e8b675298fd4417bc6cb0d963"
+# khẩu dạng chữ thường vào lịch sử git. Các tài khoản có quyền như nhau.
+_TAI_KHOAN = {
+    "LeLai": "d76ab39c6b8595a53b9d8bd31122f04bce3cc14e8b675298fd4417bc6cb0d963",
+    "ThanhHai": "294d190c49c5fcd04aca706ee5eb9ac4c0246397f7ced49aee6a69b181388313",
+}
 
 _CENTER_NAME = "TRUNG TÂM ĐÀO TẠO LÁI XE Ô TÔ - MÔ TÔ ĐÀ NẴNG"
 
@@ -157,7 +159,7 @@ class LoginDialog(QDialog):
     def _on_login(self):
         user = self.txt_user.text().strip()
         pw_hash = hashlib.sha256(self.txt_pass.text().encode("utf-8")).hexdigest()
-        if user == _USERNAME and pw_hash == _PASSWORD_HASH:
+        if _TAI_KHOAN.get(user) == pw_hash:
             quyen.dat_khach(False)
             self.accept()
             return
