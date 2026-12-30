@@ -18,6 +18,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QCompleter,
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
@@ -36,17 +37,23 @@ import so_cap_xang_logic as lg
 import tong_hop_petrolimex as th
 from dien_file_petrolimex import PetrolimexGrid
 
+_TRONG = "(còn trống)"  # mục tìm các dòng chưa điền GV/Khóa
 _KEY_FILE, _KEY_SHEET = "petrolimex_file", "petrolimex_sheet"
 
 
 class BangKeGrid(PetrolimexGrid):
+    _dk_tim = ()  # điều kiện của hàng tìm nhanh (xem _dieu_kien_tim)
+
     def __init__(self, model, parent=None):
         super().__init__(model, parent)
         self.goc, self.sheet, self.dong_tieu_de = None, "", 1
         self._ngoai, self._lich_su = [], {}
         self.btn_ghi.setText("Lưu ra file kết quả")
+        self.filter.changed.connect(self._dem_dang_hien)
 
     def dat_bang_ke(self, goc, path, sheet, dong_tieu_de):
+        if (goc, sheet) != (self.goc, self.sheet):
+            self.xoa_tim()
         self.goc, self.sheet, self.dong_tieu_de = goc, sheet, dong_tieu_de
         self.TIEU_DE = sheet or PetrolimexGrid.TIEU_DE
         self.dat_file(path)
@@ -68,6 +75,116 @@ class BangKeGrid(PetrolimexGrid):
         row.addWidget(b)
         row.addStretch(1)
         layout.addLayout(row)
+
+        # Hàng tìm nhanh: để người dùng chọn bất kỳ GV/khóa/xe mà kiểm tra lại.
+        row = QHBoxLayout()
+        self._tim = {}
+        for key, nhan, rong in (("gv", "Giáo viên:", 230), ("khoa", "Khóa học:", 160), ("bsx", "Biển số xe:", 160)):
+            row.addWidget(QLabel(nhan))
+            cb = QComboBox()
+            cb.setEditable(True)
+            cb.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            cb.setFixedWidth(rong)
+            cb.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+            cb.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            cb.lineEdit().setPlaceholderText("Gõ hoặc chọn...")
+            cb.currentTextChanged.connect(lambda *_, k=key: self._doi_tim(k))
+            self._tim[key] = cb
+            row.addWidget(cb)
+        self.btn_xoa_tim = QPushButton("Xóa tìm")
+        self.btn_xoa_tim.clicked.connect(self.xoa_tim)
+        row.addWidget(self.btn_xoa_tim)
+        self.lbl_tim = QLabel("")
+        self.lbl_tim.setWordWrap(True)  # màn hình nhỏ: xuống dòng, không đẩy rộng cửa sổ
+        self.lbl_tim.setStyleSheet("font-weight: 700; color: #1d4ed8;")
+        row.addWidget(self.lbl_tim, 1)
+        layout.addLayout(row)
+
+    # ---------------- tìm theo GV / khóa / biển số ----------------
+    @staticmethod
+    def _gia_tri_tim(r, key):
+        return r["h"]["bsx"] if key == "bsx" else r["final"][key]
+
+    @staticmethod
+    def _chuan_tim(key, text):
+        return attach_files.normalize_plate(text) if key == "bsx" else th._name_key(text)
+
+    def _dieu_kien_tim(self, bo_qua=None):
+        """-> [(khóa, chữ cần tìm, đúng hẳn?)]. Chọn 1 mục có trong danh sách thì
+        khớp đúng mục đó (BK0926 không ra NHBK0926), gõ dở thì khớp 1 phần."""
+        out = []
+        for key, cb in self._tim.items():
+            text = cb.currentText().strip()
+            if not text or key == bo_qua:
+                continue
+            can = "" if text == _TRONG else self._chuan_tim(key, text)
+            out.append((key, can, text == _TRONG or any(
+                self._chuan_tim(key, self._gia_tri_tim(r, key)) == can for r in self._rows)))
+        return out
+
+    def _khop_tim(self, r, dk):
+        for key, can, dung_han in dk:
+            co = self._chuan_tim(key, self._gia_tri_tim(r, key))
+            if co != can if dung_han else can not in co:
+                return False
+        return True
+
+    def _hien_dong(self, t):
+        if not super()._hien_dong(t):
+            return False
+        r = self._dong(t)
+        return r is None or self._khop_tim(r, self._dk_tim)
+
+    def _loc_tim(self):
+        self._dk_tim = self._dieu_kien_tim()
+        self.filter.apply()
+
+    def _doi_tim(self, key):
+        self._nap_muc_tim(tru=key)
+        self._loc_tim()
+
+    def xoa_tim(self):
+        for cb in self._tim.values():
+            cb.blockSignals(True)
+            cb.setCurrentIndex(-1)
+            cb.clearEditText()
+            cb.blockSignals(False)
+        self._nap_muc_tim()
+        self._loc_tim()
+
+    def _nap_muc_tim(self, tru=None):
+        """Danh sách của mỗi ô chỉ gồm mục còn khớp với 2 ô kia."""
+        for key, cb in self._tim.items():
+            if key == tru:
+                continue
+            dk = self._dieu_kien_tim(bo_qua=key)
+            co = {}
+            for r in self._rows:
+                if self._khop_tim(r, dk):
+                    v = self._gia_tri_tim(r, key)
+                    co.setdefault(self._chuan_tim(key, v), v or _TRONG)
+            muc = [co[k] for k in sorted(co)]  # "" (còn trống) đứng đầu
+            if muc == [cb.itemText(i) for i in range(cb.count())]:
+                continue
+            text = cb.currentText()
+            cb.blockSignals(True)
+            cb.clear()
+            cb.addItems(muc)
+            cb.setCurrentIndex(cb.findText(text) if text else -1)
+            cb.setEditText(text)
+            cb.blockSignals(False)
+
+    def _dem_dang_hien(self):
+        if not self._dk_tim:
+            self.lbl_tim.setText("")
+            return
+        rs = [self._dong(t) for t in self.filter.visible_rows()]
+        self.lbl_tim.setText(f"Đang hiện {len(rs)} hóa đơn, {sum(map(self.lit_cua, rs)):,.0f} lít"
+                             if rs else "Không có hóa đơn nào khớp")
+
+    def _tom_tat(self):
+        super()._tom_tat()
+        self._nap_muc_tim()
 
     # ---------------- xe sát hạch (SH) ----------------
     def danh_dau_sh(self):
