@@ -16,6 +16,9 @@ các cột số dịch trái 1 ô - công thức SUMPRODUCT trong Excel vì th�
 nhầm TIỀN thành số lít) - nên đọc theo NỘI DUNG từng dòng: tìm ô mặt hàng
 (chứa "xăng"/"dầu"), 3 số ngay sau nó là giá, số lượng, tiền trước thuế
 (kiểm tra giá x số lượng = tiền)."""
+# Đọc file qua bộ nhớ (io.BytesIO): openpyxl read_only giữ file mở, không
+# thay/xóa được file sổ sau đó.
+import io
 import re
 import unicodedata
 from functools import lru_cache
@@ -83,7 +86,7 @@ def petro_dir():
 def _has_petro_sheet(path):
     import openpyxl
     try:
-        wb = openpyxl.load_workbook(path, read_only=True)
+        wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True)
         try:
             return PETRO_SHEET in wb.sheetnames
         finally:
@@ -93,12 +96,12 @@ def _has_petro_sheet(path):
 
 
 def find_petrolimex_file():
-    """File sổ cấp xăng CHÍNH (so_cap_xang.main_file) - app chỉ đọc/ghi đúng
+    """File sổ cấp xăng CHÍNH (so_cap_xang.file_dang_dung) - app chỉ đọc/ghi đúng
     file này, KHÔNG lấy file mới sửa nhất trong thư mục (trước đây vậy nên
     từng đọc nhầm bản copy "..._Lai - Phương.xlsx" chỉ có 1 phần hóa đơn).
     None nếu chưa có file."""
     import so_cap_xang
-    path = so_cap_xang.main_file()
+    path = so_cap_xang.file_dang_dung()
     return path if path and path.is_file() else None
 
 
@@ -114,7 +117,7 @@ def load_petrolimex(path):
     key = (str(path), st.st_mtime, st.st_size)
     if key in _cache:
         return _cache[key]
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), data_only=True, read_only=True)
     try:
         rows = list(wb[PETRO_SHEET].iter_rows(values_only=True))
     finally:

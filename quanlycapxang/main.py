@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         self.tab_qua_trinh = QuaTrinhCapXangTab(model)
         # ĐIỀN FILE: điền thẳng 3 sheet của file sổ chính - gộp 3 tab cũ TỔNG
         # HỢP PETROLIMEX (= sheet TONGHOP), SỔ CẤP XĂNG (EXCEL), XÁC THỰC &
-        # NHẬP PHIẾU (nút "Nhập phiếu từ Excel vào app" ở tab con NLDACAP).
+        # NHẬP PHIẾU. Chỉ điền file (ra bản "- đã điền"), không nhập vào app.
         self.tab_dien_file = DienFileTab(model)
 
         tabs = QTabWidget()
@@ -158,12 +158,11 @@ class MainWindow(QMainWindow):
         self._push_retry_timer.timeout.connect(self._queue_push)
 
         # Thêm/sửa/xóa phiếu hoặc định mức ở tab CẤP XĂNG/TỔNG HỢP CẤP XĂNG/
-        # ĐIỀN FILE (nhập phiếu vào app) -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
+        # KHÓA HỌC -> tự đẩy lên GitHub NGAY (xem *.du_lieu_da_doi/
         # _queue_push).
         self.tab_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_tong_hop_cap_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
-        self.tab_dien_file.phieu_app_doi.connect(self._on_nhap_so_tay_doi)
         self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
         self.tab_dien_file.so_da_ghi.connect(self._on_so_da_ghi)
         self.tab_dien_file.file_da_doi.connect(self._on_doi_file_so)
@@ -197,7 +196,7 @@ class MainWindow(QMainWindow):
 
     def _ve_ten_file_so(self):
         """Tên file sổ đang dùng, hiện ở góc trên mọi tab."""
-        path = so_cap_xang.main_file()
+        path = so_cap_xang.file_dang_dung()
         self.lbl_file_so.setText(f"File sổ: {path.name}" if path else "")
         self.lbl_file_so.setToolTip(f"{path}\nĐổi file ở tab ĐIỀN FILE." if path else "")
 
@@ -215,6 +214,7 @@ class MainWindow(QMainWindow):
         """Tab ĐIỀN FILE vừa ghi file sổ - các tab đọc sổ tính lại, và đẩy
         thư mục DuLieuGTCC lên GitHub cho máy khác (thread riêng; đang đẩy thì
         đợi xong rồi đẩy thêm 1 lần)."""
+        self._ve_ten_file_so()
         self.tab_qua_trinh.refresh()
         if not data_repo.is_git_repo() or not so_cap_xang.trong_kho_du_lieu(so_cap_xang.main_file()):
             return
@@ -238,18 +238,6 @@ class MainWindow(QMainWindow):
     def _on_khoa_hoc_doi(self):
         """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính
         theo số mới (vẽ lại) + đẩy lên GitHub cho máy khác."""
-        self.tab_dinh_muc_xang.refresh()
-        self.tab_cap_xang.refresh()
-        self.tab_tong_hop_cap_xang.refresh()
-        self.tab_qua_trinh.refresh()
-        self.tab_dien_file.refresh()
-        self._queue_push()
-
-    def _on_nhap_so_tay_doi(self):
-        """Vừa nhập phiếu từ Excel vào app (tab ĐIỀN FILE) - 3 tab kia đọc thẳng
-        cap_xang_store từ đĩa mỗi lần render() nên không cần refresh() để
-        THẤY phiếu mới, nhưng vẫn phải gọi để các bảng ĐANG HIỆN TRÊN MÀN
-        HÌNH vẽ lại ngay (không đợi người dùng tự chuyển tab qua lại)."""
         self.tab_dinh_muc_xang.refresh()
         self.tab_cap_xang.refresh()
         self.tab_tong_hop_cap_xang.refresh()

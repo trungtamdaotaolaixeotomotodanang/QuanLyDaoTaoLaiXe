@@ -249,6 +249,9 @@ class TongHopPetrolimexTab(QWidget):
         return tbl
 
     # ---------------- nạp dữ liệu ----------------
+    def file_vua_ghi(self, path):
+        self.dat_file(path)
+
     def dat_file(self, path):
         self._file = path
         for b in (self.btn_tao, self.btn_xem):
@@ -453,7 +456,7 @@ class TongHopPetrolimexTab(QWidget):
         box = QMessageBox(QMessageBox.Question, "Tạo sheet TONGHOP",
                           "Thay TOÀN BỘ sheet TONGHOP trong file sổ bằng bảng app tính?\n"
                           "Còn lại = Tổng - Đổ tại cây xăng. Các ô là số, không còn công thức.\n\n"
-                          f"{self._file}\n\nBản cũ được sao lưu trước khi ghi.", parent=self)
+                          f"Lưu vào file:\n{so.dich_ghi(self._file).name}\n\nFile gốc giữ nguyên, không bị sửa.", parent=self)
         b_du = box.addButton(f"Ghi đủ {len(du)} dòng", QMessageBox.AcceptRole)
         b_hien = None
         if dang_loc and hien:
@@ -476,8 +479,10 @@ class TongHopPetrolimexTab(QWidget):
         except (so.SoCapXangError, OSError) as e:
             QMessageBox.warning(self, "Không ghi được", str(e))
             return
+        self._file = so.dich_ghi(self._file)
         self.da_ghi.emit()
-        excel_export.show_export_done(self, f"Đã tạo sheet TONGHOP với {n} dòng.\n\nBản cũ đã sao lưu ở:\n{bak}",
+        excel_export.show_export_done(self, f"Đã tạo sheet TONGHOP với {n} dòng.\n\nĐã lưu vào file:\n{self._file}"
+                                      + (f"\n\nBản trước đó đã sao lưu ở:\n{bak}" if bak else ""),
                                       str(self._file), title="Đã ghi file")
 
     def _xem_sheet(self):

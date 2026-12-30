@@ -1,8 +1,11 @@
 """Tab ĐIỀN FILE - điền file sổ cấp xăng chính ngay trong app. Trên cùng là
-tên file đang dùng + nút đổi file; bên dưới 3 tab con, mỗi tab 1 sheet:
+tên file gốc + file đã điền; bên dưới 3 tab con, mỗi tab 1 sheet:
 - PETROLIMEX (dien_file_petrolimex.py): điền GV / Khóa / Số phiếu cho hóa đơn.
 - NLDACAP (dien_file_nldacap.py): thêm/sửa phiếu cấp xăng.
 - TONGHOP (tab_tong_hop_petrolimex.py): app tính sẵn, bấm nút để tạo sheet.
+
+File gốc không bị sửa: ghi ra file "... - đã điền.xlsx" (so.dich_ghi). Tab này
+chỉ giúp điền file, KHÔNG nhập dữ liệu từ file vào app.
 
 Tên 3 sheet cố định; file khác chỉ nhận khi đúng mẫu (so.kiem_tra_file)."""
 import html
@@ -33,7 +36,6 @@ from tab_tong_hop_petrolimex import TongHopPetrolimexTab
 class DienFileTab(QWidget):
     so_da_ghi = Signal()       # vừa ghi file sổ - MainWindow đẩy DuLieuGTCC lên
     file_da_doi = Signal()     # vừa chuyển sang file sổ khác
-    phieu_app_doi = Signal()   # vừa nhập phiếu từ sheet vào app
 
     def __init__(self, model, parent=None):
         super().__init__(parent)
@@ -42,28 +44,31 @@ class DienFileTab(QWidget):
         self._loi = []
         root = QVBoxLayout(self)
 
-        box = QGroupBox("File sổ cấp xăng đang dùng")
+        box = QGroupBox("File sổ cấp xăng")
         lf = QVBoxLayout(box)
         self.lbl_file = QLabel("")
         self.lbl_file.setWordWrap(True)
         self.lbl_file.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         lf.addWidget(self.lbl_file)
         row = QHBoxLayout()
-        self.btn_doi = QPushButton("Đổi file khác...")
+        self.btn_doi = QPushButton("Đổi file gốc...")
         self.btn_doi.setToolTip("File mới phải giống file mẫu: đủ 3 sheet PETROLIMEX, NLDACAP, TONGHOP với đúng các cột.")
         self.btn_doi.clicked.connect(self._chon_file)
         self.btn_mac_dinh = QPushButton("Về file mặc định")
         self.btn_mac_dinh.clicked.connect(lambda: self._doi_file(None))
         self.btn_doc_lai = QPushButton("Đọc lại")
         self.btn_doc_lai.clicked.connect(self._doc_lai)
+        self.btn_lam_lai = QPushButton("Điền lại từ file gốc...")
+        self.btn_lam_lai.setToolTip("Bỏ file đã điền (có sao lưu) và bắt đầu lại từ file gốc.")
+        self.btn_lam_lai.clicked.connect(self._lam_lai)
         b_mo = QPushButton("Mở file bằng Excel")
         b_mo.clicked.connect(lambda: self._mo(excel_export.open_file))
         b_tm = QPushButton("Mở thư mục")
         b_tm.clicked.connect(lambda: self._mo(excel_export.open_folder))
         b_sl = QPushButton("Mở thư mục sao lưu")
-        b_sl.setToolTip("Mỗi lần app ghi file đều sao lưu bản cũ vào đây.")
+        b_sl.setToolTip("Mỗi lần ghi đè file đã điền, app sao lưu bản trước đó vào đây.")
         b_sl.clicked.connect(self._mo_sao_luu)
-        for b in (self.btn_doi, self.btn_mac_dinh, self.btn_doc_lai, b_mo, b_tm, b_sl):
+        for b in (self.btn_doi, self.btn_mac_dinh, self.btn_doc_lai, self.btn_lam_lai, b_mo, b_tm, b_sl):
             row.addWidget(b)
         row.addStretch(1)
         lf.addLayout(row)
@@ -83,7 +88,6 @@ class DienFileTab(QWidget):
             w.da_sua.connect(self._ten_tab)
         for w, _ten in self._con:
             w.da_ghi.connect(self._on_da_ghi)
-        self.tab_nldacap.phieu_app_doi.connect(self.phieu_app_doi)
         self._da_nap = False  # kiểm tra file mất ~1 giây - để tới lúc mở tab
 
     def showEvent(self, event):
@@ -95,7 +99,7 @@ class DienFileTab(QWidget):
     def _nap_file(self):
         """Kiểm tra file đang chọn, giao cho 3 tab con (bỏ phần chưa ghi)."""
         self._da_nap = True
-        self._path = so.main_file()
+        self._path = so.file_dang_dung()
         if self._path is None:
             self._loi = ["Không tìm thấy thư mục DuLieuGTCC (phải nằm cùng cấp với thư mục phần mềm)."]
         else:
@@ -114,11 +118,22 @@ class DienFileTab(QWidget):
         if self._path is None:
             self.lbl_file.setText(f"<span style='color:#b3261e'>{self._loi[0]}</span>")
             return
-        txt = (f"<span style='font-size:12pt'><b>{html.escape(self._path.name)}</b></span> "
-               f"({'file mặc định' if mac_dinh else 'file bạn đã chọn'})<br>{html.escape(str(self._path.parent))}")
+        goc, dien = so.main_file(), so.dich_ghi(self._path)
+        da_dien = self._path != goc
+        self.btn_lam_lai.setEnabled(da_dien and goc.is_file())
+        loai = "file mặc định" if mac_dinh else "file bạn đã chọn"
+        txt = (f"File gốc ({loai}, app không sửa): <b>{html.escape(goc.name)}</b><br>"
+               f"File đã điền: <b>{html.escape(dien.name)}</b>")
         if self._path.is_file():
             self._chu_ky = so.chu_ky(self._path)
-            txt += f" - sửa lần cuối {datetime.fromtimestamp(self._path.stat().st_mtime):%d/%m/%Y %H:%M}"
+        if da_dien:
+            txt += f" - lưu lần cuối {datetime.fromtimestamp(self._path.stat().st_mtime):%d/%m/%Y %H:%M}"
+            if goc.is_file() and goc.stat().st_mtime > self._path.stat().st_mtime:
+                txt += ("<br><span style='color:#8a6100'>File gốc vừa được sửa sau lần lưu này - phần mới trong file "
+                        "gốc CHƯA có trong file đã điền.</span>")
+        elif goc != dien:
+            txt += " (chưa có - app tạo khi bạn ghi lần đầu)"
+        txt += f"<br>{html.escape(str(goc.parent))}"
         if not so.trong_kho_du_lieu(self._path):
             txt += ("<br><span style='color:#8a6100'>File nằm ngoài thư mục DuLieuGTCC nên không tự gửi sang "
                     "máy khác.</span>")
@@ -152,6 +167,21 @@ class DienFileTab(QWidget):
         if self.cho_bo_phan_chua_ghi():
             th._cache.clear()
             self._nap_file()
+
+    def _lam_lai(self):
+        nut = QMessageBox.StandardButton
+        if QMessageBox.question(
+                self, "Điền lại từ file gốc",
+                f"Bỏ mọi thứ đã điền trong file:\n{so.dich_ghi(self._path).name}\n\nvà bắt đầu lại từ file gốc? "
+                "File đã điền được sao lưu trước khi bỏ.", nut.Yes | nut.No, nut.No) != nut.Yes:
+            return
+        try:
+            so.lam_lai_tu_goc()
+        except (so.SoCapXangError, OSError) as e:
+            QMessageBox.warning(self, "Không làm lại được", str(e))
+            return
+        self._nap_file()
+        self.so_da_ghi.emit()
 
     def _mo(self, ham):
         if self._path and self._path.is_file():
@@ -196,17 +226,18 @@ class DienFileTab(QWidget):
     # ---------------- làm mới ----------------
     def _on_da_ghi(self):
         nguon = self.sender()
+        self._path = so.file_dang_dung()
         self._ve_ten_file()
         for w, _ten in self._con:
             if w is not nguon:
-                w.refresh()
+                w.file_vua_ghi(self._path)
         self.so_da_ghi.emit()
 
     def refresh(self):
         """Khóa/phiếu/file vừa đổi (đồng bộ, tab khác)."""
         if not self._da_nap:
             return
-        if self._path is None or self._loi or not self._path.is_file():
+        if self._path is None or self._loi or self._path != so.file_dang_dung() or not self._path.is_file():
             if not self._chua_ghi():
                 self._nap_file()  # file có thể vừa được tải về
                 return

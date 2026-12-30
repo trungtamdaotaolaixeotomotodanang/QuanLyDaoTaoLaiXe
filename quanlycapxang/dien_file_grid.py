@@ -263,6 +263,14 @@ class DienFileGrid(QWidget):
         self.txt_tim.textChanged.connect(lambda *_: self.filter.apply())
 
     # ---------------- nạp ----------------
+    def file_vua_ghi(self, path):
+        """Tab con khác vừa ghi file: chuyển sang file đó, giữ phần đang điền."""
+        self._path = path
+        if self.co_sua_tay():
+            self.nap(giu_lai=self.dong_doi())
+        else:
+            self.refresh()
+
     def dat_file(self, path):
         """path None = file sổ không dùng được. Bỏ mọi thay đổi chưa ghi."""
         self._path = path
@@ -564,6 +572,9 @@ class DienFileGrid(QWidget):
         """File bị sửa ở nơi khác (Excel, máy khác) từ lúc đọc: số dòng có thể
         đã xê dịch, ghi theo số dòng cũ là ghi nhầm - đọc lại và đặt lại phần
         đang sửa. -> True nếu phải dừng để người dùng xem lại."""
+        dung = so.file_dang_dung()
+        if dung != self._path:  # file đã điền vừa có thêm/bị xóa (máy khác gửi về)
+            self._path, self._chu_ky = dung, None
         try:
             if so.chu_ky(self._path) == self._chu_ky:
                 return False
@@ -589,7 +600,7 @@ class DienFileGrid(QWidget):
         sai = sum(1 for r in doi if r["row_muc"] == lg.MUC_LOI)
         if not self.hoi("Ghi vào file", f"Ghi {len(doi)} dòng thay đổi vào sheet {self.TIEU_DE}?"
                         + (f"\n⚠ Trong đó {sai} dòng còn ô SAI (đỏ)." if sai else "")
-                        + f"\n\n{self._path}\n\nBản cũ được sao lưu trước khi ghi."):
+                        + self.cau_ghi_vao()):
             return
         try:
             cau, bak = self._ghi_file(doi)
@@ -598,12 +609,17 @@ class DienFileGrid(QWidget):
             return
         self.xong(cau, bak)
 
+    def cau_ghi_vao(self):
+        return f"\n\nLưu vào file:\n{so.dich_ghi(self._path).name}\n\nFile gốc giữ nguyên, không bị sửa."
+
     def _ghi_khi_khong_doi(self):
         return False
 
     def xong(self, cau, bak):
         self._sua_tay = False
+        self._path = so.dich_ghi(self._path)
         self.nap()
         self.da_ghi.emit()
-        excel_export.show_export_done(self, f"{cau}\n\nBản cũ đã sao lưu ở:\n{bak}", str(self._path),
+        excel_export.show_export_done(self, f"{cau}\n\nĐã lưu vào file:\n{self._path}"
+                                      + (f"\n\nBản trước đó đã sao lưu ở:\n{bak}" if bak else ""), str(self._path),
                                       title="Đã ghi file")

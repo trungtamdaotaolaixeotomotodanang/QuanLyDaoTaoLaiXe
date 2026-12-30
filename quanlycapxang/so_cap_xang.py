@@ -1,4 +1,6 @@
-"""File sổ cấp xăng CHÍNH - app chỉ đọc và ghi đúng 1 file này. Mặc định:
+"""File sổ cấp xăng CHÍNH. File GỐC không bao giờ bị app ghi: mọi lần ghi đều
+ra file "<tên file gốc> - đã điền.xlsx" cùng thư mục (dich_ghi, chặn ngay ở
+_save), có file đó rồi thì app đọc và điền tiếp trên nó. File gốc mặc định:
 DuLieuGTCC\\Cấp Xăng\\Re_ Cấp nhiên liệu cho xe tập lái Phương thực hiện và
 tổng hợp.xlsx (thư mục DuLieuGTCC là git repo dữ liệu chung, xem data_repo).
 Người dùng đổi được sang file khác ở tab ĐIỀN FILE (set_main_file, nhớ riêng
@@ -15,11 +17,12 @@ từng máy) - file đó phải có đủ 3 sheet đúng tên, đúng cột (kie
   tong_hop_petrolimex.build(), xem ghi_tonghop. "Còn lại" = Tổng - Đổ tại
   cây xăng.
 
-Mỗi lần ghi: báo lỗi nếu file đang mở trong Excel (không ghi được), sao lưu
-bản cũ vào quanlycapxang/sao_luu_so_cap_xang/ trước, rồi ghi ra file tạm và
+Mỗi lần ghi: báo lỗi nếu file đã điền đang mở trong Excel, sao lưu bản đã điền
+cũ (nếu có) vào quanlycapxang/sao_luu_so_cap_xang/ trước, rồi ghi ra file tạm và
 thay file thật (không bao giờ để lại file ghi dở)."""
-import os
 import glob
+import io
+import os
 import re
 import shutil
 import unicodedata
@@ -68,7 +71,7 @@ def default_file():
 
 
 def main_file():
-    """File sổ đang dùng: file người dùng đã đổi (nếu có), không thì file mặc
+    """File sổ GỐC đang chọn: file người dùng đã đổi (nếu có), không thì file mặc
     định. Có thể chưa tồn tại - nơi gọi tự báo, KHÔNG âm thầm quay về mặc định
     (dễ ghi nhầm file)."""
     chon = str(_settings().value(_SETTINGS_KEY, "") or "")
@@ -76,13 +79,51 @@ def main_file():
 
 
 def set_main_file(path):
-    """Đổi file sổ (None = về file mặc định), nhớ cho lần mở app sau."""
+    """Đổi file sổ gốc (None = về file mặc định), nhớ cho lần mở app sau."""
     st = _settings()
+    if path is not None and la_file_da_dien(path):
+        # Chọn nhầm file đã điền: hiểu là file gốc của nó (nếu còn).
+        goc = Path(path).with_name(Path(path).stem[:-len(HAU_TO_DA_DIEN)] + Path(path).suffix)
+        path = goc if goc.is_file() else path
     if path is None or Path(path) == default_file():
         st.remove(_SETTINGS_KEY)
     else:
         st.setValue(_SETTINGS_KEY, str(Path(path)))
     st.sync()
+
+
+HAU_TO_DA_DIEN = " - đã điền"
+
+
+def la_file_da_dien(path):
+    return unicodedata.normalize("NFC", Path(path).stem).endswith(HAU_TO_DA_DIEN)
+
+
+def dich_ghi(path):
+    """File sẽ nhận nội dung khi "ghi" sổ `path` - không bao giờ là file gốc."""
+    path = Path(path)
+    return path if la_file_da_dien(path) else path.with_name(path.stem + HAU_TO_DA_DIEN + path.suffix)
+
+
+def file_dang_dung():
+    """File app đang đọc/điền: file đã điền nếu có, chưa có thì file gốc."""
+    goc = main_file()
+    if goc is None:
+        return None
+    dien = dich_ghi(goc)
+    return dien if dien.is_file() else goc
+
+
+def lam_lai_tu_goc():
+    """Bỏ file đã điền (sao lưu trước) để điền lại từ file gốc -> bản sao lưu."""
+    goc = main_file()
+    dien = dich_ghi(goc)
+    if not goc.is_file() or dien == goc:
+        raise SoCapXangError(f"Không thấy file gốc:\n{goc}")
+    check_writable(dien)
+    bak = backup(dien, "lam_lai")
+    dien.unlink()
+    return bak
 
 
 def la_file_mac_dinh():
@@ -162,7 +203,7 @@ def kiem_tra_file(path):
     if not path.is_file():
         return [f"Không thấy file: {path}"]
     try:
-        wb = openpyxl.load_workbook(path, read_only=True)
+        wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True)
     except Exception as e:
         return [f"Không đọc được file: {e}"]
     try:
@@ -216,21 +257,26 @@ def backup(path, reason=""):
 
 
 def _open_for_write(path):
-    import io
-
     import openpyxl
 
-    check_writable(path)
+    dich = dich_ghi(path)
+    if dich.exists():
+        if dich != Path(path):  # vd máy khác vừa gửi về - ghi từ file gốc sẽ đè mất
+            raise SoCapXangError(f"Đã có file đã điền, chưa ghi gì - bấm Đọc lại rồi làm tiếp:\n{dich}")
+        check_writable(dich)
     # Đọc từ bộ nhớ: openpyxl giữ file mở suốt lúc workbook còn sống ->
     # không thay được file thật khi lưu (xem _replace).
     return openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()))
 
 
 def _save(wb, path, reason):
-    """Sao lưu bản cũ, ghi ra file tạm cạnh file thật rồi thay thế."""
-    path = Path(path)
-    check_writable(path)
-    bak = backup(path, reason)
+    """Ghi ra file đã điền (KHÔNG BAO GIỜ ghi file gốc): sao lưu bản cũ nếu
+    có, ghi file tạm rồi thay thế. -> bản sao lưu, None nếu là lần đầu."""
+    path = dich_ghi(path)
+    bak = None
+    if path.exists():
+        check_writable(path)
+        bak = backup(path, reason)
     # "~$" đầu tên: data_repo bỏ qua (không đưa file tạm lên git) nếu lỡ còn sót.
     tmp = path.with_name(f"~$app_{path.name}")
     try:
@@ -388,7 +434,7 @@ def ma_tra_cuu_da_co(path):
     """Tập "Mã tra cứu" (+ "Số HĐ" cho dòng không có mã) đã có trong sheet."""
     import openpyxl
 
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True, data_only=True)
     try:
         ws = wb[SHEET_HOA_DON]
         rows = ws.iter_rows(values_only=True)
@@ -516,7 +562,7 @@ def tom_tat_nldacap(path):
     """Sheet NLDACAP hiện tại trong file -> (số dòng có dữ liệu, tổng lít)."""
     import openpyxl
 
-    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True, data_only=True)
     try:
         ws = wb[SHEET_PHIEU]
         n, lit = 0, 0.0
@@ -619,7 +665,7 @@ def doc_nldacap(path):
     dòng trống (sheet có nhiều quãng trống giữa các dòng)."""
     import openpyxl
 
-    wb = openpyxl.load_workbook(path, read_only=True)
+    wb = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True)
     try:
         out = []
         n = len(PHIEU_COLUMNS)
@@ -755,8 +801,8 @@ def doc_tonghop(path):
     dạng chữ. Ô công thức chưa được Excel tính lại hiện "(công thức)"."""
     import openpyxl
 
-    wb_gt = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    wb_ct = openpyxl.load_workbook(path, read_only=True)
+    wb_gt = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True, data_only=True)
+    wb_ct = openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()), read_only=True)
     try:
         ncol = len(TONG_HOP_HEADERS)
         gt = wb_gt[SHEET_TONG_HOP].iter_rows(max_col=ncol, values_only=True)

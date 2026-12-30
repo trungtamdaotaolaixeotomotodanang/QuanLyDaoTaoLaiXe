@@ -2,18 +2,16 @@
 - Khung "Thêm phiếu nhanh": gõ ngày + biển số là app điền GV/Khóa; gõ khoảng
   số phiếu (21-25) là ra từng ấy dòng.
 - Sửa trực tiếp các dòng đang có; chỉ ghi đúng ô đã sửa, không đụng ô khác.
-- Phiếu trong app và sheet này là 2 sổ riêng: "Thay sheet bằng phiếu trong
-  app" (ghi đè) và "Nhập phiếu vào app" (qua ExportPhieuPanel) để chuyển qua
-  lại khi cần."""
+- Phiếu trong app và sheet này là 2 sổ riêng. Chỉ có chiều app -> file ("Thay
+  sheet bằng phiếu trong app"), KHÔNG nhập dữ liệu từ file này vào app."""
 import re
 from collections import defaultdict
 
-from PySide6.QtCore import QDate, Qt, Signal
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QCompleter,
     QDateEdit,
-    QDialog,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -37,8 +35,6 @@ _KHOA = so.PHIEU_COLUMNS
 
 
 class NldacapGrid(DienFileGrid):
-    phieu_app_doi = Signal()  # vừa nhập phiếu từ sheet vào app
-
     TIEU_DE = so.SHEET_PHIEU
     COLUMNS = ["Dòng", "Số phiếu", "Ngày cấp", "Biển số", "GV quản lý", "Khóa học", "Mặt hàng", "Số lượng",
                "Column1", "Ghi chú", "Phân loại sổ", "Tình trạng", "Ghi chú (app)"]
@@ -102,11 +98,6 @@ class NldacapGrid(DienFileGrid):
         b = QPushButton("Thay sheet bằng phiếu trong app...")
         b.setToolTip("Ghi đè TOÀN BỘ sheet NLDACAP bằng phiếu đã nhập ở tab CẤP XĂNG.")
         b.clicked.connect(self._thay_bang_app)
-        row.addWidget(b)
-        b = QPushButton("Nhập phiếu từ Excel vào app...")
-        b.setToolTip("Xác thực phiếu trong sheet NLDACAP (hoặc file Excel khác) rồi nhập vào app "
-                     "(tab XÁC THỰC & NHẬP PHIẾU cũ).")
-        b.clicked.connect(self._nhap_vao_app)
         row.addWidget(b)
 
     def _bien_so(self):
@@ -335,7 +326,7 @@ class NldacapGrid(DienFileGrid):
         self._lan_dau = True
         return (f"Đã ghi sheet NLDACAP: thêm {len(them)} dòng, sửa {len(sua)} dòng, xóa {len(xoa)} dòng.", bak)
 
-    # ---------------- chuyển qua lại với phiếu trong app ----------------
+    # ---------------- phiếu trong app -> sheet ----------------
     def _thay_bang_app(self):
         if self._path is None:
             return
@@ -347,7 +338,7 @@ class NldacapGrid(DienFileGrid):
         lit = sum(so.so_lit(r["orig"]["so_luong"]) or 0 for r in self._rows)
         if not self.hoi("Thay sheet NLDACAP",
                         f"XÓA {len(self._rows)} dòng ({fmt_so(lit)} lít) đang có trong sheet NLDACAP và thay bằng "
-                        f"{len(phieu)} phiếu trong app ({fmt_so(app_lit)} lít)?\n\nBản cũ được sao lưu trước khi ghi."):
+                        f"{len(phieu)} phiếu trong app ({fmt_so(app_lit)} lít)?" + self.cau_ghi_vao()):
             return
         try:
             n, bak = so.ghi_nldacap(self._path, phieu)
@@ -355,18 +346,3 @@ class NldacapGrid(DienFileGrid):
             QMessageBox.warning(self, "Không ghi được", str(e))
             return
         self.xong(f"Đã thay sheet NLDACAP bằng {n} phiếu trong app.", bak)
-
-    def _nhap_vao_app(self):
-        if self._path is None:
-            return
-        from export_phieu_panel import ExportPhieuPanel
-
-        dlg = QDialog(self, Qt.WindowType.Window)
-        dlg.setWindowTitle("Nhập phiếu từ Excel vào app")
-        dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
-        dlg.resize(1250, 780)
-        panel = ExportPhieuPanel(self.model, self._path.parent, self._path, so.SHEET_PHIEU)
-        panel.du_lieu_da_doi.connect(self.phieu_app_doi)
-        QVBoxLayout(dlg).addWidget(panel)
-        dlg.exec()
-        dlg.deleteLater()

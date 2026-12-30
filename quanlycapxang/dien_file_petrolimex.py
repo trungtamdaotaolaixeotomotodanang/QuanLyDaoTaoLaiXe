@@ -118,7 +118,7 @@ class PetrolimexGrid(DienFileGrid):
         if not self.hoi("Thêm hóa đơn", f"File có {len(hoa_don)} hóa đơn, {len(moi)} hóa đơn CHƯA có trong sổ "
                                         f"(từ {min(ds):%d/%m/%Y} đến {max(ds):%d/%m/%Y}).\n\nThêm vào cuối sheet "
                                         "PETROLIMEX? Sau đó app tự điền GV/Khóa cho các dòng mới - kiểm tra rồi "
-                                        "bấm Ghi vào file."):
+                                        "bấm Ghi vào file." + self.cau_ghi_vao()):
             return
         try:
             n, bo, bak = so.them_hoa_don(self._path, hoa_don)
