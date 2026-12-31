@@ -19,6 +19,7 @@ khi khớp đúng 1 CẶP. Xem autofill_for_row()."""
 from datetime import datetime
 
 import attach_files
+import xe_rieng
 
 _DATE_FORMATS = ("%d/%m/%Y", "%d/%m/%y")
 
@@ -201,6 +202,15 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
             return ""
         ds = "; ".join(dict.fromkeys(f"{c['giao_vien']} - {c['khoa_lop']}" for c in candidates))
         return f" Theo biển số + ngày HĐ: {ds}."
+
+    ten_rieng = xe_rieng.ten_cua(_text(xe_value))
+    if ten_rieng:  # không ghép giáo viên/khóa, khóa để trống là đúng
+        if not gv_in:
+            res["gv"], res["gv_auto"] = ten_rieng, True
+            flag(MUC_TU_DIEN, f"Xe riêng của {ten_rieng} - không thuộc giáo viên/khóa nào.")
+        elif not xe_rieng.dung_ten(gv_in, ten_rieng):
+            flag(MUC_CANH_BAO, f"Đây là xe riêng của {ten_rieng}, không phải xe của '{gv_in}'.", "gv")
+        return res
 
     xe = attach_files.normalize_plate(_text(xe_value))
     ngay = parse_cell_date(ngay_value)

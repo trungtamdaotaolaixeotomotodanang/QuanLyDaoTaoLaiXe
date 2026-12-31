@@ -8,6 +8,7 @@ import dien_du_lieu_logic as dl
 import so_cap_xang as so
 import so_cap_xang_logic as lg
 import tong_hop_petrolimex as th
+import xe_rieng
 from dien_file_grid import DienFileGrid, fmt_so
 from excel_filter import num_sort_key
 
@@ -62,6 +63,8 @@ class PetrolimexGrid(DienFileGrid):
         muc = {}
         for k in ("gv", "khoa"):
             if not f[k]:
+                if k == "khoa" and xe_rieng.ten_cua(h["bsx"]):
+                    continue
                 muc[k] = lg.MUC_THIEU
             elif k in chk["bad"]:
                 muc[k] = lg.MUC_LOI if chk["muc"] == lg.MUC_LOI else lg.MUC_CANH_BAO
@@ -88,6 +91,9 @@ class PetrolimexGrid(DienFileGrid):
         ]
 
     def _goi_y_dong(self, r, key):
+        ten = xe_rieng.ten_cua(r["h"]["bsx"])
+        if ten and key != "so_phieu":
+            return [(ten, f"{ten}  (xe riêng, không thuộc khóa nào)", True)] if key == "gv" else []
         if key == "gv":
             # Xanh, xếp trên: GV đang dạy xe này đúng ngày hóa đơn, rồi GV được
             # phân công xe này ở khóa khác (gần ngày hóa đơn trước).

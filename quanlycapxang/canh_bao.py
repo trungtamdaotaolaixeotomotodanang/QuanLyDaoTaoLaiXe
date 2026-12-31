@@ -19,6 +19,7 @@ import fuel_norm
 import so_cap_xang as so
 import so_cap_xang_logic as lg
 import tong_hop_petrolimex as th
+import xe_rieng
 
 LOI, CANH_BAO, THIEU, LUU_Y = lg.MUC_LOI, lg.MUC_CANH_BAO, lg.MUC_THIEU, lg.MUC_TU_DIEN
 TEN_MUC = {LOI: "Sai", CANH_BAO: "Cần xem lại", THIEU: "Còn thiếu", LUU_Y: "Lưu ý"}
@@ -124,6 +125,12 @@ def cua_dong_so(bc, gv, khoa, xe_ghi, ngay, cands, auto):
         ten = [n for k, n in (("gv", f"GV {gv}"), ("khoa", f"khóa {khoa}")) if k in auto]
         out.append(_cb(LUU_Y, "App vừa tự điền", f"(trống) - xe {xe_ghi}", ", ".join(ten),
                        "App điền theo biển số + ngày. Xem lại cho đúng rồi mới ghi vào file."))
+    ten_rieng = xe_rieng.ten_cua(xe_ghi)
+    if ten_rieng:
+        if gv and not xe_rieng.dung_ten(gv, ten_rieng):
+            out.append(_cb(CANH_BAO, "GV khác chủ xe", f"{gv} - xe {xe_ghi}", ten_rieng, f"Đây là xe riêng của {ten_rieng}, "
+                           "không thuộc giáo viên/khóa nào.", {"gv": ten_rieng}))
+        return out
     if xe_ghi.strip().upper() == "CAN/PHUY":
         if not gv or not khoa:
             out.append(_cb(THIEU, "Đổ can/phuy chưa rõ người", xe_ghi, "", "Không có biển số nên app không đoán được "
@@ -383,6 +390,8 @@ def _cua_file(model, path, items):
         items.append((nguon, _cb(LOI, "Không đọc được file sổ", path.name, "", str(e)), None, "", 0))
         return
     for h in res["chua_ghep"]:
+        if xe_rieng.ten_cua(h["bsx"]):
+            continue  # không thuộc khóa nào là đúng
         items.append((nguon, _cb(LOI, "Hóa đơn chưa ghép được khóa", "Sheet PETROLIMEX", "KHÔNG được tính vào khóa nào",
                                  "Xem từng dòng và sửa ở tab ĐIỀN FILE - CẢNH BÁO."), None, f"dòng {h['dong']}", h["so_luong"]))
     for h in res["doan"]:

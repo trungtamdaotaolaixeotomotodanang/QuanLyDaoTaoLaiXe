@@ -28,6 +28,7 @@ import dien_du_lieu_logic as dl
 import so_cap_xang as so
 import so_cap_xang_logic as lg
 import tong_hop_petrolimex as th
+import xe_rieng
 from dien_file_grid import DienFileGrid, fmt_so
 from excel_filter import num_sort_key
 
@@ -130,7 +131,11 @@ class NldacapGrid(DienFileGrid):
                    if attach_files.normalize_plate(r["final"]["xe"]) == xe and r["final"]["mat_hang"]), "")
         if cu:
             self.in_hang.setEditText(cu)
-        if not cands:
+        ten = xe_rieng.ten_cua(xe)
+        if ten:
+            self.in_gv.setEditText(ten)
+            self.lbl_them.setText(f"Xe riêng của {ten} - không thuộc giáo viên/khóa nào, để trống ô Khóa.")
+        elif not cands:
             self.lbl_them.setText("Biển số này không thuộc khóa nào vào ngày đã chọn - tự gõ GV và khóa.")
         elif len(gvs) > 1 or self.in_khoa.count() > 1:
             self.lbl_them.setText("Xe này có nhiều khả năng: " + "; ".join(
@@ -231,6 +236,8 @@ class NldacapGrid(DienFileGrid):
                 r["auto"][k2] = chk[k]
             f[k2] = chk[k]
             if not f[k2]:
+                if k == "khoa" and xe_rieng.ten_cua(f["xe"]):
+                    continue
                 muc[k2] = lg.MUC_THIEU
             elif k in chk["bad"]:
                 muc[k2] = lg.MUC_LOI if chk["muc"] == lg.MUC_LOI else lg.MUC_CANH_BAO
@@ -281,6 +288,9 @@ class NldacapGrid(DienFileGrid):
             (f[k], khoa_sap.get(k), k == "so_luong") for k in _KHOA]
 
     def _goi_y_dong(self, r, key):
+        ten = xe_rieng.ten_cua(r["final"]["xe"])
+        if ten and key in ("gv", "lop"):
+            return [(ten, ten)] if key == "gv" else []
         if key == "gv":
             return lg.gv_choices(r["cands"])
         if key == "lop":

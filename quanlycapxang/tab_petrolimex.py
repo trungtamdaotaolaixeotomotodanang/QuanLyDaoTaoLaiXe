@@ -33,6 +33,7 @@ import excel_export
 import so_cap_xang as so
 import so_cap_xang_logic as lg
 import tong_hop_petrolimex as th
+import xe_rieng
 from dien_file_petrolimex import PetrolimexGrid
 
 _KEY_FILE, _KEY_SHEET = "petrolimex_file", "petrolimex_sheet"
@@ -119,7 +120,7 @@ class BangKeGrid(PetrolimexGrid):
 
     def _goi_y_dong(self, r, key):
         out = super()._goi_y_dong(r, key)
-        if key == "so_phieu":
+        if key == "so_phieu" or xe_rieng.ten_cua(r["h"]["bsx"]):
             return out
         gvn = th._name_key(r["final"]["gv"])
         co = {th._name_key(x[0]) for x in out}
@@ -374,7 +375,9 @@ class PetrolimexTab(QWidget):
             QMessageBox.information(self, "Chưa lưu file kết quả",
                                     "Bấm \"Lưu ra file kết quả\" trước, rồi đưa vào file tổng hợp.")
             return
-        thieu = sum(1 for r in self.grid._rows if not lg.la_sh(r["final"]["khoa"]) and not all(r["final"].values()))
+        thieu = sum(1 for r in self.grid._rows if not lg.la_sh(r["final"]["khoa"])
+                    and not all(v for k, v in r["final"].items()
+                                if k != "khoa" or not xe_rieng.ten_cua(r["h"]["bsx"])))
         if thieu and not self.grid.hoi("Còn ô trống", f"Còn {thieu} hóa đơn thiếu GV, Khóa hoặc Số phiếu.\n\n"
                                                        "Vẫn đưa vào file tổng hợp?"):
             return

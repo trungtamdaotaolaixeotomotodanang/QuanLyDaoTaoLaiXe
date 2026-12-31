@@ -30,6 +30,7 @@ import cap_xang_store
 import data_repo
 import dinh_muc_override_store
 import phan_cong
+import xe_rieng
 
 PETRO_SUBDIR = "Cấp Xăng"
 PETRO_SHEET = "PETROLIMEX"
@@ -410,6 +411,10 @@ def build(model, petro_rows, tu=None, den=None):
     chua_ghep, doan = [], []
     for h in petro_rows:
         if not _in_range(h["ngay"], tu, den, h.get("ngay_sai")):
+            continue
+        ten_rieng = xe_rieng.ten_cua(h["bsx"])
+        if ten_rieng:
+            chua_ghep.append({**h, "ly_do": f"Xe riêng của {ten_rieng} - không tính cho giáo viên/khóa nào"})
             continue
         gv_norm = _name_key(h["gv"])
         course, kieu = matcher.course_of_lop(h["khoa"], h["xe"], gv_norm)
