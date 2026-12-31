@@ -77,6 +77,43 @@ class DaoTaoGrid(BangKeGrid):
         self.sheets, self.bo_qua = [], []
         self.dat_file(path)
 
+    def _nut_rieng(self, row):
+        self.btn_dua = QPushButton("Đưa sang file tổng hợp...")
+        self.btn_dua.setToolTip("Chép ô đã sửa ở đây sang sheet PETROLIMEX của file tổng hợp và thêm hóa đơn chưa có, để "
+                                "TONGHOP tính theo. App hỏi lại trước khi ghi; file gốc giữ nguyên.")
+        row.addWidget(self.btn_dua)
+
+    def viec_dua_sang(self, goc):
+        """-> (sua, them, so_giu): sua/them như so.dua_dao_tao; so_giu = hóa đơn hai
+        bên khác nhau nhưng không chép. Chỉ chép ô người dùng ĐÃ SỬA so với file
+        gốc: ô không ai sửa ở đây mà khác thì có thể bên kia đã được sửa đúng.
+        Ô trống không đè lên ô có chữ."""
+        goc_cu = {}
+        if goc != self._path and goc.is_file():
+            goc_cu = {(h["sheet"], h["ma_tc"]): h for s in df.doc(goc)[0] for h in s["hoa_don"]}
+        tong_hop = {h["ma_tc"]: h for h in th.load_petrolimex(so.file_dang_dung()) if h["ma_tc"]}
+        sua, them, giu = {}, [], 0
+        for r in self._rows:
+            h, f = r["h"], r["final"]
+            cu = tong_hop.get(h["ma_tc"])
+            if not h["ma_tc"] or lg.la_sh(f["khoa"]):
+                continue
+            if cu is None:
+                if not h["ngay_sai"]:
+                    them.append({**h, **{k: f[k] for k in ("bsx", "gv", "khoa", "so_phieu")}, "hang": h["mat_hang"],
+                                 "ngay": lg.as_datetime(h["ngay"])})
+                continue
+            g = goc_cu.get((h["sheet"], h["ma_tc"]))
+            khac = [k for k in ("bsx", "gv", "khoa", "so_phieu") if self._khac(k, cu[k], f[k])]
+            if not h["ngay_sai"] and cu["ngay"] != h["ngay"]:
+                khac.append("ngay")
+            chep = [k for k in khac if f[k] and g is not None
+                    and (g["ngay"] != h["ngay"] if k == "ngay" else self._khac(k, g[k], f[k]))]
+            if chep:
+                sua[h["ma_tc"]] = {k: lg.as_datetime(h["ngay"]) if k == "ngay" else f[k] for k in chep}
+            giu += len(chep) < len(khac)
+        return sua, them, giu
+
     # ---------------- đọc ----------------
     def _doc_file(self, path):
         self.sheets, self.bo_qua = df.doc(path)
@@ -257,6 +294,7 @@ class DaoTaoGrid(BangKeGrid):
 class DaoTaoTab(QWidget):
     da_ghi = Signal()
     da_sua = Signal()
+    dua_vao_tong_hop = Signal(object, object, str)  # sua, them (so.dua_dao_tao), câu ghi chú
 
     COT = ("Sheet", "Kỳ", "Hóa đơn", "Số lít", "Tổng tiền", "Cần sửa", "Xem lại", "Chưa có trong file tổng hợp",
            "Khác file tổng hợp", "Lỗi chung của sheet")
@@ -310,6 +348,7 @@ class DaoTaoTab(QWidget):
         self._ve_an()
         self.grid.da_ghi.connect(self._on_da_ghi)
         self.grid.da_sua.connect(self._ve_sheet)
+        self.grid.btn_dua.clicked.connect(lambda: self._dua_sang())
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -464,6 +503,28 @@ class DaoTaoTab(QWidget):
         return QMessageBox.question(
             self, "Còn ô chưa lưu", f"Tab ĐÀO TẠO còn {self.so_dong_chua_ghi()} dòng chưa lưu ra file kết quả."
             "\n\nBỏ các thay đổi này?", nut.Yes | nut.No, nut.No) == nut.Yes
+
+    def _dua_sang(self):
+        g = self.grid
+        if not g._rows:
+            return
+        if g.dong_doi():
+            QMessageBox.information(self, "Còn ô chưa lưu", "Bấm \"Lưu ra file kết quả\" trước, rồi đưa sang file tổng hợp.")
+            return
+        try:
+            sua, them, giu = g.viec_dua_sang(self._goc())
+        except Exception as e:  # file đang mở dở/hỏng/không thấy
+            QMessageBox.warning(self, "Không đọc được file tổng hợp", str(e))
+            return
+        cau_giu = (f"\n\n{giu} hóa đơn hai bên đang ghi khác nhau nhưng ô đó không được sửa ở tab ĐÀO TẠO (hoặc đang trống) "
+                   "- giữ nguyên bên file tổng hợp.") if giu else ""
+        if not sua and not them:
+            QMessageBox.information(self, "Không có gì để đưa sang", "File tổng hợp đã có đủ hóa đơn và các ô đã sửa." + cau_giu)
+            return
+        ma = {h["ma_tc"] for h in them} | set(sua)
+        do = sum(r["row_muc"] == lg.MUC_LOI and r["h"]["ma_tc"] in ma for r in g._rows)
+        self.dua_vao_tong_hop.emit(sua, them, cau_giu + (
+            f"\n\n⚠ {do} hóa đơn trong số này còn đỏ (cần sửa). Vẫn đưa được, sửa xong bấm nút này lần nữa." if do else ""))
 
     def _on_da_ghi(self):
         self._ve_ten_file()

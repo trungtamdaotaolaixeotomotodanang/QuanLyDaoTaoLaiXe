@@ -15,7 +15,8 @@ import tong_hop_petrolimex as th
 
 TEN_FILE = "NHIÊN LIỆU XĂNG SÁT HẠCH - ĐÀO TẠO.xlsx"
 _COT = {"ngay": "ngày hđ", "so_hd": "số hđ", "so_luong": "số lượng", "ma_tc": "mã tra cứu", "bsx": ("bsx", "biển số"),
-        "gv": ("gv", "giáo viên"), "khoa": ("khóa", "khoá"), "so_phieu": "số phiếu"}
+        "gv": ("gv", "giáo viên"), "khoa": ("khóa", "khoá"), "so_phieu": "số phiếu",
+        "mst": "mst", "tien_ct": "tiền ch", "thue": "tiền thuế"}
 _SUM_RE = re.compile(r"=\s*SUM\(\s*\$?[A-Z]+\$?(\d+)\s*:\s*\$?[A-Z]+\$?(\d+)\s*\)\s*$", re.I)
 
 
@@ -116,6 +117,9 @@ def doc(path):
                 continue
             s["tieu_de"] = i + 1
             s["hoa_don"] = [dict(h, sheet=ten) for h in th.phan_tich_hoa_don(rows[i:], i + 1, co_dinh=False)]
+            for h in s["hoa_don"]:  # chỉ để chép sang file tổng hợp
+                r = rows[h["dong"] - 1]
+                h.update({k: r[cot[k]] if _co(r, cot[k]) else None for k in ("mst", "tien_ct", "thue")})
             da_doc = {h["dong"] for h in s["hoa_don"]}
             s["khong_doc"] = [n for n, r in enumerate(rows[i + 1:], start=i + 2)
                               if n not in da_doc and (_co(r, cot["ma_tc"]) or (_co(r, cot["so_hd"]) and _co(r, cot["bsx"])))

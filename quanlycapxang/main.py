@@ -193,6 +193,7 @@ class MainWindow(QMainWindow):
         self.tab_petrolimex.dua_vao_tong_hop.connect(self._dua_vao_tong_hop)
         self.tab_dao_tao.da_ghi.connect(self._on_dao_tao_da_ghi)
         self.tab_dao_tao.da_sua.connect(self._ve_tab_dao_tao)
+        self.tab_dao_tao.dua_vao_tong_hop.connect(self._dao_tao_sang_tong_hop)
         self._ve_ten_file_so()
         self._data_push_worker = None
         self._dang_cho_data_push = False
@@ -261,6 +262,11 @@ class MainWindow(QMainWindow):
     def _on_dao_tao_da_ghi(self):
         if so_cap_xang.trong_kho_du_lieu(self.tab_dao_tao.grid.goc):
             self._day_kho_du_lieu()
+
+    def _dao_tao_sang_tong_hop(self, sua, them, ghi_chu):
+        self.tabs.setCurrentWidget(self.tab_dien_file)
+        self.tab_dien_file.tabs.setCurrentWidget(self.tab_dien_file.tab_petrolimex)
+        self.tab_dien_file.tab_petrolimex.nhan_dao_tao(sua, them, ghi_chu)
 
     def _dua_vao_tong_hop(self, path):
         self.tabs.setCurrentWidget(self.tab_dien_file)

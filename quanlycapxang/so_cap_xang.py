@@ -537,7 +537,36 @@ def them_hoa_don(path, hoa_don):
     moi.sort(key=lambda h: (h["ngay"], str(h.get("so_hd") or "")))
     wb = _open_for_write(path)
     ws = _sheet(wb, SHEET_HOA_DON)
+    _noi_hoa_don(ws, petrolimex_columns(ws), moi)
+    bak = _save(wb, path, "them_hoa_don")
+    return len(moi), bo, bak
+
+
+def dua_dao_tao(path, sua, them):
+    """Từ tab ĐÀO TẠO: sua = {mã tra cứu: {"ngay"/"bsx"/"gv"/"khoa"/"so_phieu": giá
+    trị}} sửa hóa đơn đã có trong sheet PETROLIMEX (tìm theo mã, không theo số
+    dòng), them = hóa đơn chưa có. -> (số đã sửa, số đã thêm, bản sao lưu)."""
+    wb = _open_for_write(path)
+    ws = _sheet(wb, SHEET_HOA_DON)
     cols = petrolimex_columns(ws)
+    n, da_co = 0, set()
+    for row in range(2, ws.max_row + 1):
+        ma = _ws_norm(ws.cell(row, cols["ma_tc"]).value)
+        da_co.add(ma.upper())
+        if ma in sua:
+            for k, v in sua[ma].items():
+                _dat_gia_tri(ws, row, cols[k], _so_phieu_value(v) if k == "so_phieu" else v)
+                if k == "ngay":
+                    ws.cell(row, cols[k]).number_format = "dd/mm/yyyy"
+            n += 1
+    moi = [h for h in them if str(h["ma_tc"]).upper() not in da_co]
+    moi.sort(key=lambda h: (h["ngay"], str(h.get("so_hd") or "")))
+    _noi_hoa_don(ws, cols, moi)
+    return n, len(moi), _save(wb, path, "dua_dao_tao")
+
+
+def _noi_hoa_don(ws, cols, moi):
+    """Nối hóa đơn (dict theo khóa _NGUON_COT) vào dưới dòng cuối."""
     row = _last_data_row(ws, cols["ngay"])
     for h in moi:
         row += 1
@@ -556,8 +585,6 @@ def them_hoa_don(path, hoa_don):
                 cell.number_format = "dd/mm/yyyy"
             elif key in ("gia", "so_luong", "tien_ct", "thue", "tong_tien"):
                 cell.number_format = "#,##0.###"
-    bak = _save(wb, path, "them_hoa_don")
-    return len(moi), bo, bak
 
 
 # ---------------------------------------------------------------- NLDACAP

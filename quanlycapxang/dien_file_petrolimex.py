@@ -133,6 +133,28 @@ class PetrolimexGrid(DienFileGrid):
             for r in self._rows})
         return f"Đã ghi sheet PETROLIMEX ({n} dòng đổi giá trị).", bak
 
+    def nhan_dao_tao(self, sua, them, ghi_chu=""):
+        """Từ tab ĐÀO TẠO: sửa hóa đơn đã có + thêm hóa đơn chưa có (so.dua_dao_tao)."""
+        if self._path is None:
+            QMessageBox.warning(self, "Chưa đưa được", "File tổng hợp chưa dùng được - xem lý do ở đầu tab ĐIỀN FILE.")
+            return
+        if self.co_sua_tay():
+            QMessageBox.information(self, "Còn ô chưa ghi", "Sheet PETROLIMEX còn ô chưa ghi - bấm Ghi vào file trước, rồi "
+                                                            "đưa dữ liệu từ tab ĐÀO TẠO sang.")
+            return
+        if not self.hoi("Đưa dữ liệu ĐÀO TẠO sang file tổng hợp",
+                        f"Sheet PETROLIMEX của file tổng hợp sẽ:\n- sửa {len(sua)} hóa đơn đã có\n- thêm {len(them)} hóa đơn "
+                        "chưa có" + ghi_chu + self.cau_ghi_vao()):
+            return
+        try:
+            n, m, bak = so.dua_dao_tao(so.file_dang_dung(), sua, them)
+        except (so.SoCapXangError, OSError) as e:
+            QMessageBox.warning(self, "Không ghi được", str(e))
+            return
+        self._lan_dau = bool(m)
+        self.xong(f"Đã sửa {n} và thêm {m} hóa đơn ở sheet PETROLIMEX.\n\nBảng TONGHOP trong app đã tính theo số mới; muốn "
+                  "có trong file Excel thì vào ĐIỀN FILE - TONGHOP bấm nút tạo sheet.", bak)
+
     def them_hoa_don(self, path=""):
         if self._path is None:
             if path:
