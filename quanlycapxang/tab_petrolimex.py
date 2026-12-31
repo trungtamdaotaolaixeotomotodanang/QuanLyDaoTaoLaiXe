@@ -109,14 +109,14 @@ class BangKeGrid(PetrolimexGrid):
 
     def _gop_muc(self, rows):
         super()._gop_muc(rows)
-        trong_file = defaultdict(list)  # (xe, khóa, số phiếu) -> [(dòng, ngày)]
+        trong_file = defaultdict(list)  # (xe, khóa, số phiếu, sheet nếu bảng gồm nhiều sheet) -> [(dòng, ngày)]
         gv_day = set()                  # (xe, GV) có hóa đơn đào tạo trong file
         for r in rows:
             f, h = r["final"], r["h"]
             if not lg.la_sh(f["khoa"]):
                 gv_day.add((h["xe"], th._name_key(f["gv"])))
                 for so_p in set(lg.tach_so_phieu(f["so_phieu"])):
-                    trong_file[(h["xe"], th._norm_lop(f["khoa"]), so_p)].append((r["dong"], h["ngay"]))
+                    trong_file[(h["xe"], th._norm_lop(f["khoa"]), so_p, h.get("sheet"))].append((r["dong"], h["ngay"]))
         for r in rows:
             f, h, muc = r["final"], r["h"], r["muc"]
             sua, them = set(), []
@@ -138,7 +138,7 @@ class BangKeGrid(PetrolimexGrid):
                 # Cùng ngày thì có thể 1 phiếu đổ làm 2 hóa đơn - chỉ cần xem lại.
                 if lap or any(not p.isdigit() for p in phieu) or any(
                         d != r["dong"] and ngay != h["ngay"]
-                        for p in phieu for d, ngay in trong_file[(h["xe"], th._norm_lop(f["khoa"]), p)]):
+                        for p in phieu for d, ngay in trong_file[(h["xe"], th._norm_lop(f["khoa"]), p, h.get("sheet"))]):
                     sua.add("so_phieu")
             for k, m in muc.items():
                 muc[k] = lg.MUC_LOI if k in sua else lg.MUC_CANH_BAO if m == lg.MUC_LOI else m
@@ -217,6 +217,11 @@ class BangKeGrid(PetrolimexGrid):
 
     def _doc_hoa_don(self, path):
         hd = th.load_petrolimex(path, self.sheet, self.dong_tieu_de)
+        self._doi_chieu_tong_hop(hd)
+        return hd
+
+    def _doi_chieu_tong_hop(self, hd):
+        """Hóa đơn ở file tổng hợp mà bảng này không có: để dò số phiếu trùng + gợi ý."""
         try:
             tong_hop = th.load_petrolimex(so.file_dang_dung())
         except Exception:  # không có/không đọc được file tổng hợp: vẫn điền được
@@ -232,7 +237,7 @@ class BangKeGrid(PetrolimexGrid):
                 d = self._lich_su[h["xe"]]
                 k = (h["gv"], h["khoa"])
                 d[k] = max(d.get(k, h["ngay"]), h["ngay"])
-        return hd
+        return tong_hop
 
     def _dong_ngoai(self):
         return self._ngoai

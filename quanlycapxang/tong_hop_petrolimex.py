@@ -125,6 +125,16 @@ def load_petrolimex(path, sheet=None, dong_tieu_de=1):
         rows = list(wb[sheet or PETRO_SHEET].iter_rows(min_row=dong_tieu_de, values_only=True))
     finally:
         wb.close()
+    out = phan_tich_hoa_don(rows, dong_tieu_de, co_dinh=not sheet)
+    while len(_cache) >= 3:  # sổ tổng hợp + bảng kê đang điền
+        _cache.pop(next(iter(_cache)))
+    _cache[key] = out
+    return out
+
+
+def phan_tich_hoa_don(rows, dong_tieu_de, co_dinh):
+    """rows: các dòng của sheet, dòng đầu là tiêu đề (dòng Excel số dong_tieu_de).
+    co_dinh: không thấy tên cột GV/Khóa/Số phiếu thì lấy theo vị trí của sổ."""
     if not rows:
         return []
     header = [re.sub(r"\s+", " ", _nfc(h)).strip().lower() for h in rows[0]]
@@ -139,9 +149,9 @@ def load_petrolimex(path, sheet=None, dong_tieu_de=1):
     c_so_hd = col("số hđ", default=1)
     c_ma_tc = col("mã tra cứu", default=9)
     c_bsx = col("bsx", "biển số", default=10)
-    c_gv = col("gv", "giáo viên", default=None if sheet else 11)
-    c_khoa = col("khóa", "khoá", default=None if sheet else 12)
-    c_so_phieu = col("số phiếu", default=None if sheet else 13)
+    c_gv = col("gv", "giáo viên", default=11 if co_dinh else None)
+    c_khoa = col("khóa", "khoá", default=12 if co_dinh else None)
+    c_so_phieu = col("số phiếu", default=13 if co_dinh else None)
 
     def cell(r, i):
         return r[i] if i is not None and i < len(r) else None
@@ -175,9 +185,6 @@ def load_petrolimex(path, sheet=None, dong_tieu_de=1):
             "so_phieu": _nfc(cell(r, c_so_phieu)).strip(),
             "ma_tc": _nfc(cell(r, c_ma_tc)).strip(),
         })
-    while len(_cache) >= 3:  # sổ tổng hợp + bảng kê đang điền
-        _cache.pop(next(iter(_cache)))
-    _cache[key] = out
     return out
 
 

@@ -25,6 +25,7 @@ from style import apply_style
 from khoa_tay_dialog import ThongBaoGhiDe
 from tab_canh_bao import CanhBaoTab
 from tab_cap_xang import CapXangTab
+from tab_dao_tao import DaoTaoTab
 from tab_dien_file import DienFileTab
 from tab_dinh_muc_xang import DinhMucXangTab
 from tab_ngoai_le import NgoaiLeTab
@@ -133,6 +134,8 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_ngoai_le, "NGOẠI LỆ")
         self.tab_petrolimex = PetrolimexTab(model)  # bảng kê mới tải -> file cho sếp duyệt
         tabs.addTab(self.tab_petrolimex, "PETROLIMEX")
+        self.tab_dao_tao = DaoTaoTab(model)  # kiểm tra/sửa các sheet ĐÀO TẠO - nguồn của phần tổng hợp
+        tabs.addTab(self.tab_dao_tao, "ĐÀO TẠO")
         tabs.addTab(self.tab_dien_file, "ĐIỀN FILE")
         self.tab_canh_bao = CanhBaoTab(model)
         tabs.addTab(self.tab_canh_bao, "CẢNH BÁO")
@@ -188,6 +191,8 @@ class MainWindow(QMainWindow):
         self.tab_petrolimex.da_ghi.connect(self._on_bang_ke_da_ghi)
         self.tab_petrolimex.da_sua.connect(self._ve_tab_petrolimex)
         self.tab_petrolimex.dua_vao_tong_hop.connect(self._dua_vao_tong_hop)
+        self.tab_dao_tao.da_ghi.connect(self._on_dao_tao_da_ghi)
+        self.tab_dao_tao.da_sua.connect(self._ve_tab_dao_tao)
         self._ve_ten_file_so()
         self._data_push_worker = None
         self._dang_cho_data_push = False
@@ -216,6 +221,7 @@ class MainWindow(QMainWindow):
         self._loi_data_repo = "" if result["ok"] else result["message"]
         self.tab_dien_file.refresh()  # có thể vừa kéo về file sổ mới
         self.tab_petrolimex.refresh()
+        self.tab_dao_tao.refresh()
         self.tab_qua_trinh.refresh()
 
     def _toi_canh_bao(self, w):
@@ -238,12 +244,22 @@ class MainWindow(QMainWindow):
         self.lbl_file_so.setToolTip(f"{path}\nĐổi file ở tab ĐIỀN FILE." if path else "")
 
     def _ve_tab_petrolimex(self):
-        sua, n = len(self.tab_petrolimex.grid.dong_can_sua()), self.tab_petrolimex.so_dong_chua_ghi()
+        self._ve_ten_tab(self.tab_petrolimex, "PETROLIMEX", len(self.tab_petrolimex.grid.dong_can_sua()))
+
+    def _ve_tab_dao_tao(self):
+        self._ve_ten_tab(self.tab_dao_tao, "ĐÀO TẠO", self.tab_dao_tao.grid.tong_can_sua())
+
+    def _ve_ten_tab(self, tab, ten, sua):
+        n = tab.so_dong_chua_ghi()
         ghi = ", ".join(x for x in (f"{sua} cần sửa" if sua else "", f"{n} chưa lưu" if n else "") if x)
-        self.tabs.setTabText(self.tabs.indexOf(self.tab_petrolimex), f"PETROLIMEX ({ghi})" if ghi else "PETROLIMEX")
+        self.tabs.setTabText(self.tabs.indexOf(tab), f"{ten} ({ghi})" if ghi else ten)
 
     def _on_bang_ke_da_ghi(self):
         if so_cap_xang.trong_kho_du_lieu(self.tab_petrolimex.grid.goc):
+            self._day_kho_du_lieu()
+
+    def _on_dao_tao_da_ghi(self):
+        if so_cap_xang.trong_kho_du_lieu(self.tab_dao_tao.grid.goc):
             self._day_kho_du_lieu()
 
     def _dua_vao_tong_hop(self, path):
@@ -254,10 +270,11 @@ class MainWindow(QMainWindow):
     def _on_doi_file_so(self):
         self._ve_ten_file_so()
         self.tab_petrolimex.refresh()
+        self.tab_dao_tao.refresh()
         self.tab_qua_trinh.refresh()
 
     def closeEvent(self, event):
-        if self.tab_dien_file.cho_bo_phan_chua_ghi() and self.tab_petrolimex.cho_bo_phan_chua_ghi():
+        if all(t.cho_bo_phan_chua_ghi() for t in (self.tab_dien_file, self.tab_petrolimex, self.tab_dao_tao)):
             super().closeEvent(event)
         else:
             event.ignore()
@@ -267,6 +284,7 @@ class MainWindow(QMainWindow):
         self._ve_ten_file_so()
         self.tab_qua_trinh.refresh()
         self.tab_petrolimex.refresh()
+        self.tab_dao_tao.refresh()
         if so_cap_xang.trong_kho_du_lieu(so_cap_xang.main_file()):
             self._day_kho_du_lieu()
 
@@ -296,7 +314,7 @@ class MainWindow(QMainWindow):
 
     def _ve_lai_moi_tab(self):
         for tab in (self.tab_dinh_muc_xang, self.tab_cap_xang, self.tab_tong_hop_cap_xang, self.tab_khoa_hoc,
-                    self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh, self.tab_ngoai_le, self.tab_canh_bao):
+                    self.tab_dien_file, self.tab_petrolimex, self.tab_dao_tao, self.tab_qua_trinh, self.tab_ngoai_le, self.tab_canh_bao):
             tab.refresh()
 
     def _on_khoa_tay_doi(self):
@@ -330,7 +348,7 @@ class MainWindow(QMainWindow):
 
     def _on_ngoai_le_doi(self):
         """Vừa cấp phiếu/đổi danh sách xe ở tab NGOẠI LỆ (tab đó đã tự vẽ lại)."""
-        for tab in (self.tab_tong_hop_cap_xang, self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh,
+        for tab in (self.tab_tong_hop_cap_xang, self.tab_dien_file, self.tab_petrolimex, self.tab_dao_tao, self.tab_qua_trinh,
                     self.tab_canh_bao):
             tab.refresh()
         self._queue_push()
@@ -344,6 +362,7 @@ class MainWindow(QMainWindow):
         self.tab_qua_trinh.refresh()
         self.tab_dien_file.refresh()
         self.tab_petrolimex.refresh()
+        self.tab_dao_tao.refresh()
         self._queue_push()
 
     # ---------------- hàng đợi git (sync kéo về / push đẩy lên) ----------------

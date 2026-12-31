@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import unicodedata
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -267,7 +268,29 @@ def _open_for_write(path):
         check_writable(dich)
     # Đọc từ bộ nhớ: openpyxl giữ file mở suốt lúc workbook còn sống ->
     # không thay được file thật khi lưu (xem _replace).
-    return openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()))
+    with _bo_loc_la():
+        return openpyxl.load_workbook(io.BytesIO(Path(path).read_bytes()))
+
+
+@contextmanager
+def _bo_loc_la():
+    """openpyxl từ chối cả file nếu có bộ lọc kiểu "khác khoảng trắng" (Excel
+    ghi bình thường) - giữ nguyên giá trị đó thay vì báo lỗi."""
+    from openpyxl.worksheet.filters import CustomFilterValueDescriptor as D
+
+    cu = D.__set__
+
+    def dat(self, instance, value):
+        try:
+            cu(self, instance, value)
+        except ValueError:
+            instance.__dict__[self.name] = value
+
+    D.__set__ = dat
+    try:
+        yield
+    finally:
+        D.__set__ = cu
 
 
 def _save(wb, path, reason):
