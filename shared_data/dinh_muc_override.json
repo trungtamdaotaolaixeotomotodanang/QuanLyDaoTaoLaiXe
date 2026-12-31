@@ -10,7 +10,17 @@
       "updated_at": "29/12/2026 14:32"
     }
   },
-  "so_hoc_vien": {},
+  "so_hoc_vien": {
+    "48002K262052||43B25295||VÕ THÀNH TRUNG||CA 2": {
+      "ma_khoa": "48002K262052",
+      "xe": "43B25295",
+      "giao_vien": "Võ Thành Trung",
+      "ca": "Ca 2",
+      "so_hoc_vien": 1,
+      "ghi_chu": "",
+      "updated_at": "31/12/2026 10:49"
+    }
+  },
   "dieu_chinh": {
     "48002K262045||43A27590||ĐINH SỸ LIÊM": {
       "ma_khoa": "48002K262045",
