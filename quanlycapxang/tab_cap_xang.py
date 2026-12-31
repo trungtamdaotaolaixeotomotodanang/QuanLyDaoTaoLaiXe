@@ -63,9 +63,10 @@ _SO_LUONG_KY_TU_RE = QRegularExpression(r"^[0-9xX, ]*$")
 _SO_LUONG_PHAN_RE = re.compile(r"^(\d+)(?:\s*[xX]\s*(\d+))?$")
 _SO_LUONG_MOI_RE = QRegularExpression(r"^\d*[.,]?\d*$")
 # Số phiếu: cho nhập NHIỀU số (khi Số lượng có nhiều phiếu, vd "3x20") - liệt
-# kê bằng dấu phẩy ("2,3,4") hoặc khoảng ("2-4"), mỗi số 1-100 - chỉ chặn ký
+# kê bằng dấu phẩy ("2,3,4") hoặc khoảng ("2-4"), mỗi số 1-300 - chỉ chặn ký
 # tự không hợp lệ lúc gõ, còn ĐỦ SỐ LƯỢNG khớp với Số lượng thì kiểm tra lúc
 # bấm "Cấp xăng" (xem parse_so_phieu/_on_submit - báo warning nếu sai).
+_SO_PHIEU_TOI_DA = 300
 _SO_PHIEU_KY_TU_RE = QRegularExpression(r"^[0-9, \-]*$")
 _SO_PHIEU_PHAN_RE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
 
@@ -119,7 +120,7 @@ _GHI_CHU_SO_LUONG = (
 _GHI_CHU_SO_PHIEU = (
     "Số phiếu tương ứng với Số lượng - nếu Số lượng có nhiều phiếu (vd \"3x20\" "
     "= 3 phiếu), nhập đủ 3 số phiếu: liệt kê bằng dấu phẩy (vd \"2,3,4\") hoặc "
-    "khoảng (vd \"2-4\"), mỗi số từ 1 đến 100. Để trống nếu không cần ghi số phiếu."
+    f"khoảng (vd \"2-4\"), mỗi số từ 1 đến {_SO_PHIEU_TOI_DA}. Để trống nếu không cần ghi số phiếu."
 )
 
 _MAU_CHU_VUOT = "#b3261e"  # "Còn lại" âm - đã cấp vượt định mức
@@ -197,7 +198,7 @@ def parse_so_phieu(text):
     """Phân tích chuỗi Số phiếu kiểu "2,3,4" hoặc khoảng "2-4" (trộn được, vd
     "2-4,7") -> trả về list số phiếu (int, giữ đúng thứ tự nhập, có thể trùng
     nếu người dùng gõ trùng - không tự loại bỏ). Chuỗi rỗng -> []. Sai định
-    dạng, khoảng lùi (vd "5-3"), hoặc có số ngoài 1-100 -> None (xem
+    dạng, khoảng lùi (vd "5-3"), hoặc có số ngoài 1-300 -> None (xem
     _GHI_CHU_SO_PHIEU, _on_submit kiểm tra khớp số lượng phiếu)."""
     text = (text or "").strip()
     if not text:
@@ -217,7 +218,7 @@ def parse_so_phieu(text):
             result.append(int(phan))
         else:
             return None
-    if any(n < 1 or n > 100 for n in result):
+    if any(n < 1 or n > _SO_PHIEU_TOI_DA for n in result):
         return None
     return result
 
