@@ -236,6 +236,12 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
         tu_dien = [n for n, a in (("GV", res["gv_auto"]), ("Khóa", res["khoa_auto"])) if a]
         if tu_dien:
             flag(MUC_TU_DIEN, f"App tự điền {', '.join(tu_dien)} theo biển số + ngày HĐ.")
+        if not res["khoa"] and not candidates and xe_rieng.la_noi_bo(_text(xe_value)):
+            if not res["gv"]:
+                res["gv"], res["gv_auto"] = xe_rieng.tim(_text(xe_value))["ten"], True
+                flag(MUC_TU_DIEN, "App tự điền GV theo tab NGOẠI LỆ.")
+            res["notes"].append("Xe dạy nội bộ - để trống khóa cũng được.")
+            return res
         if not res["khoa"] or not res["gv"]:
             thieu = [n for n, v in (("GV", res["gv"]), ("Khóa", res["khoa"])) if not v]
             flag(MUC_THIEU, f"Chưa xác định được {', '.join(thieu)}"
@@ -245,6 +251,13 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
 
     # ---- Khóa đã nhập: kiểm tra
     course, kieu = matcher.course_of_lop(khoa_in, xe, gvn)
+    noi_bo = xe_rieng.la_noi_bo(_text(xe_value))
+    if course is None and xe_rieng.lop_noi_bo(_text(xe_value), khoa_in):
+        if not gv_in:
+            res["gv"], res["gv_auto"] = xe_rieng.tim(_text(xe_value))["ten"], True
+            flag(MUC_TU_DIEN, "App tự điền GV theo tab NGOẠI LỆ.")
+        res["notes"].append("Xe dạy nội bộ - khóa này không có trong app, không tính vào định mức.")
+        return res
     if course is None:
         flag(MUC_LOI, f"{kieu}.{goi_y()}", "khoa")
         if not gv_in and len({c['giao_vien'] for c in candidates}) == 1:
@@ -272,6 +285,8 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
             flag(MUC_CANH_BAO, f"Xe/GV thuộc khóa '{course2.get('lop', '')}', sổ ghi '{khoa_in}' "
                  f"- sửa lại thành {course2.get('lop', '')}.", "khoa")
             course = course2
+        elif noi_bo:
+            res["notes"].append(f"Xe dạy nội bộ - không có trong phân công khóa {lop}, không tính vào định mức.")
         else:
             flag(MUC_LOI, f"{kieu2}.{goi_y()}", "gv")
     elif kieu2 == th.GHEP_DOAN:

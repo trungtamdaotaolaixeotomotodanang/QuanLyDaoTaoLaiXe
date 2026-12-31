@@ -133,6 +133,7 @@ FILES_TO_PUSH = [
     "shared_data/dinh_muc_xang.json",
     "shared_data/dinh_muc_override.json",
     "shared_data/khoa_hoc_them.json",
+    "shared_data/xe_ngoai_le.json",
 ]
 
 

@@ -63,7 +63,7 @@ class PetrolimexGrid(DienFileGrid):
         muc = {}
         for k in ("gv", "khoa"):
             if not f[k]:
-                if k == "khoa" and xe_rieng.ten_cua(h["bsx"]):
+                if k == "khoa" and lg.khoa_trong_duoc(h["bsx"], r["cands"]):
                     continue
                 muc[k] = lg.MUC_THIEU
             elif k in chk["bad"]:

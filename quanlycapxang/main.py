@@ -27,6 +27,7 @@ from tab_canh_bao import CanhBaoTab
 from tab_cap_xang import CapXangTab
 from tab_dien_file import DienFileTab
 from tab_dinh_muc_xang import DinhMucXangTab
+from tab_ngoai_le import NgoaiLeTab
 from tab_khoa_hoc import KhoaHocTab
 from tab_petrolimex import PetrolimexTab
 from tab_qua_trinh_cap_xang import QuaTrinhCapXangTab
@@ -128,6 +129,8 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.tab_tong_hop_cap_xang, "TỔNG HỢP CẤP XĂNG")
         tabs.addTab(self.tab_qua_trinh, "QUÁ TRÌNH CẤP XĂNG")
         tabs.addTab(self.tab_khoa_hoc, "KHÓA HỌC")
+        self.tab_ngoai_le = NgoaiLeTab(model)
+        tabs.addTab(self.tab_ngoai_le, "NGOẠI LỆ")
         self.tab_petrolimex = PetrolimexTab(model)  # bảng kê mới tải -> file cho sếp duyệt
         tabs.addTab(self.tab_petrolimex, "PETROLIMEX")
         tabs.addTab(self.tab_dien_file, "ĐIỀN FILE")
@@ -179,6 +182,7 @@ class MainWindow(QMainWindow):
         self.tab_dinh_muc_xang.du_lieu_da_doi.connect(self._queue_push)
         self.tab_khoa_hoc.du_lieu_da_doi.connect(self._on_khoa_hoc_doi)
         self.tab_khoa_hoc.khoa_tay_da_doi.connect(self._on_khoa_tay_doi)
+        self.tab_ngoai_le.du_lieu_da_doi.connect(self._on_ngoai_le_doi)
         self.tab_dien_file.so_da_ghi.connect(self._on_so_da_ghi)
         self.tab_dien_file.file_da_doi.connect(self._on_doi_file_so)
         self.tab_petrolimex.da_ghi.connect(self._on_bang_ke_da_ghi)
@@ -291,7 +295,7 @@ class MainWindow(QMainWindow):
 
     def _ve_lai_moi_tab(self):
         for tab in (self.tab_dinh_muc_xang, self.tab_cap_xang, self.tab_tong_hop_cap_xang, self.tab_khoa_hoc,
-                    self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh, self.tab_canh_bao):
+                    self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh, self.tab_ngoai_le, self.tab_canh_bao):
             tab.refresh()
 
     def _on_khoa_tay_doi(self):
@@ -322,6 +326,13 @@ class MainWindow(QMainWindow):
         st.setValue("khoa_ghi_de_da_xem", json.dumps(sorted(da_xem | {m["id"] for m in muc})))
         self._dlg_ghi_de = ThongBaoGhiDe(muc, parent=self)
         self._dlg_ghi_de.open()
+
+    def _on_ngoai_le_doi(self):
+        """Vừa cấp phiếu/đổi danh sách xe ở tab NGOẠI LỆ (tab đó đã tự vẽ lại)."""
+        for tab in (self.tab_tong_hop_cap_xang, self.tab_dien_file, self.tab_petrolimex, self.tab_qua_trinh,
+                    self.tab_canh_bao):
+            tab.refresh()
+        self._queue_push()
 
     def _on_khoa_hoc_doi(self):
         """Vừa sửa tay số HV/định mức ở tab KHÓA HỌC - các tab khác tính

@@ -292,6 +292,8 @@ class CapXangModel:
         lưới "Chi tiết" tab CẤP XĂNG (lưới đó dựng theo phân công) và không
         trừ vào "Còn lại" của khóa nào ở tab ĐỊNH MỨC XĂNG."""
         giao_vien = record.get("giao_vien", "")
+        if record.get("ngoai_le") and not record.get("ma_khoa"):
+            return None  # cấp ở tab NGOẠI LỆ: không cần khóa/phân công
         name_norm = attach_files.normalize_name(giao_vien)
         ma_khoa = record.get("ma_khoa", "")
         lop = record.get("lop", "")

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import attach_files
 import data_repo
+import xe_rieng
 from runtime_paths import app_dir
 
 SO_SUBDIR = "Cấp Xăng"
@@ -549,7 +550,7 @@ def phieu_rows(records):
         out.append({
             "so_phieu": _so_phieu_value(p.get("so_phieu")),
             "ngay": _to_date(p.get("ngay_cap")),
-            "xe": format_plate(p.get("xe", "")),
+            "xe": format_plate(xe_rieng.xe_cua_phieu(p)),
             "gv": p.get("giao_vien", "") or "",
             "lop": p.get("lop", "") or "",
             "mat_hang": p.get("mat_hang", "") or "",

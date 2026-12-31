@@ -236,7 +236,7 @@ class NldacapGrid(DienFileGrid):
                 r["auto"][k2] = chk[k]
             f[k2] = chk[k]
             if not f[k2]:
-                if k == "khoa" and xe_rieng.ten_cua(f["xe"]):
+                if k == "khoa" and lg.khoa_trong_duoc(f["xe"], r["cands"]):
                     continue
                 muc[k2] = lg.MUC_THIEU
             elif k in chk["bad"]:

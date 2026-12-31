@@ -377,7 +377,7 @@ class PetrolimexTab(QWidget):
             return
         thieu = sum(1 for r in self.grid._rows if not lg.la_sh(r["final"]["khoa"])
                     and not all(v for k, v in r["final"].items()
-                                if k != "khoa" or not xe_rieng.ten_cua(r["h"]["bsx"])))
+                                if k != "khoa" or not lg.khoa_trong_duoc(r["h"]["bsx"], r["cands"])))
         if thieu and not self.grid.hoi("Còn ô trống", f"Còn {thieu} hóa đơn thiếu GV, Khóa hoặc Số phiếu.\n\n"
                                                        "Vẫn đưa vào file tổng hợp?"):
             return

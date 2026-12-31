@@ -136,7 +136,8 @@ def cua_dong_so(bc, gv, khoa, xe_ghi, ngay, cands, auto):
             out.append(_cb(THIEU, "Đổ can/phuy chưa rõ người", xe_ghi, "", "Không có biển số nên app không đoán được "
                            "GV/khóa - điền tay."))
             return out
-    elif xe and xe not in bc.xe and not std:
+    noi_bo = xe_rieng.la_noi_bo(xe_ghi)
+    if xe and xe not in bc.xe and not std and not noi_bo and xe_ghi.strip().upper() != "CAN/PHUY":
         gan_xe = [so.format_plate(x) for x in sorted(bc.xe) if x[-5:] == xe[-5:] or
                difflib.SequenceMatcher(None, x, xe).ratio() >= 0.87]
         cb_xe = _cb(CANH_BAO, "Biển số không có trong phân công", xe_ghi,
@@ -158,13 +159,17 @@ def cua_dong_so(bc, gv, khoa, xe_ghi, ngay, cands, auto):
 
     # ---- mã khóa
     course = None
-    if not khoa:
+    if not khoa and lg.khoa_trong_duoc(xe_ghi, cands):
+        pass
+    elif not khoa:
         ds = [gt for gt, _n in lg.khoa_choices(cands, gv)]
         out.append(_cb(THIEU, "Thiếu khóa", f"(trống) - {gv or 'chưa rõ GV'}, xe {xe_ghi}", ", ".join(ds),
                        "App không tự chọn khi có nhiều khóa hoặc không có khóa nào khớp xe + ngày."))
     else:
         course, kieu = bc.matcher.course_of_lop(khoa, xe, gvn)
-        if course is None:
+        if course is None and xe_rieng.lop_noi_bo(xe_ghi, khoa):
+            pass
+        elif course is None:
             ds = list(dict.fromkeys(gt for gt, _n in lg.khoa_choices(cands, gv)))
             # Chỉ gợi ý sửa khi chữ ghi trông giống mã đó ("NHCEK10.26"), không
             # thay những ghi chú như "XE CÔNG VỤ", "Mô tô".
@@ -186,7 +191,7 @@ def cua_dong_so(bc, gv, khoa, xe_ghi, ngay, cands, auto):
                                f"Xe/GV này thuộc lớp {c2.get('lop', '')}, không thuộc {lop}. App đang tính vào "
                                f"{c2.get('lop', '')}.", {"khoa": c2.get("lop", "")}))
                 course, key, kieu = c2, key2, th.GHEP_DOAN
-            else:
+            elif not noi_bo:
                 gan = [] if bc.ten.dung(gv) or ten_da_bao else bc.ten.gan_giong(gv)
                 out.append(_cb(LOI, "Xe/GV không thuộc khóa", f"{khoa} - {gv}, xe {xe_ghi}",
                                goi_y or ("Tên gần giống: " + ", ".join(gan) if gan else ""),
@@ -217,6 +222,8 @@ def cua_dong_so(bc, gv, khoa, xe_ghi, ngay, cands, auto):
                 out.append(_cb(LUU_Y, "Xe thay thế", f"{gv} - xe {xe_ghi}, {lop}", so.format_plate(key[1]),
                                f"Xe phân công của GV trong khóa này là {so.format_plate(key[1])}. App tính vào xe đó. "
                                "Đúng là xe thay thế thì để nguyên."))
+    if noi_bo and xe_rieng.dung_ten(gv, xe_rieng.tim(xe_ghi)["ten"]):
+        ten_da_bao = True  # người dùng xe khai ở tab NGOẠI LỆ, có thể không phải GV
     if gv and not ten_da_bao and not bc.ten.dung(gv):
         gan = bc.ten.gan_giong(gv)
         out.append(_cb(CANH_BAO, "Tên GV không có trong danh sách", gv, ", ".join(gan),
@@ -390,7 +397,7 @@ def _cua_file(model, path, items):
         items.append((nguon, _cb(LOI, "Không đọc được file sổ", path.name, "", str(e)), None, "", 0))
         return
     for h in res["chua_ghep"]:
-        if xe_rieng.ten_cua(h["bsx"]):
+        if h["ly_do"] == xe_rieng.ly_do_khong_ghep(h["bsx"]):
             continue  # không thuộc khóa nào là đúng
         items.append((nguon, _cb(LOI, "Hóa đơn chưa ghép được khóa", "Sheet PETROLIMEX", "KHÔNG được tính vào khóa nào",
                                  "Xem từng dòng và sửa ở tab ĐIỀN FILE - CẢNH BÁO."), None, f"dòng {h['dong']}", h["so_luong"]))

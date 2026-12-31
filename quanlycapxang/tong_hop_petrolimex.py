@@ -388,6 +388,9 @@ def build(model, petro_rows, tu=None, den=None):
             continue
         course = matcher.by_code.get(p.get("ma_khoa", ""))
         xe = attach_files.normalize_plate(p.get("xe", ""))
+        if course is None and p.get("ngoai_le"):
+            phieu_chua_ghep.append({**p, "ly_do": "Phiếu cấp ở tab NGOẠI LỆ - không thuộc khóa nào"})
+            continue
         if course is None:
             phieu_chua_ghep.append({**p, "ly_do": "Mã khóa không còn trong hệ thống"})
             continue
@@ -412,21 +415,21 @@ def build(model, petro_rows, tu=None, den=None):
     for h in petro_rows:
         if not _in_range(h["ngay"], tu, den, h.get("ngay_sai")):
             continue
-        ten_rieng = xe_rieng.ten_cua(h["bsx"])
-        if ten_rieng:
-            chua_ghep.append({**h, "ly_do": f"Xe riêng của {ten_rieng} - không tính cho giáo viên/khóa nào"})
+        ngoai_le = xe_rieng.ly_do_khong_ghep(h["bsx"])
+        if xe_rieng.ten_cua(h["bsx"]):
+            chua_ghep.append({**h, "ly_do": ngoai_le})
             continue
         gv_norm = _name_key(h["gv"])
         course, kieu = matcher.course_of_lop(h["khoa"], h["xe"], gv_norm)
         if course is None:
             ly_do = "Biển số ghi 'Can/Phuy'" if h["bsx"].upper() == "CAN/PHUY" else kieu
-            chua_ghep.append({**h, "ly_do": ly_do})
+            chua_ghep.append({**h, "ly_do": ngoai_le if xe_rieng.lop_noi_bo(h["bsx"], h["khoa"]) else ly_do})
             continue
         key, kieu2 = matcher.row_key(course, h["xe"], gv_norm)
         if key is None:
             key, course2 = matcher.sibling_row_key(course, h["xe"], gv_norm)
             if key is None:
-                chua_ghep.append({**h, "ly_do": kieu2})
+                chua_ghep.append({**h, "ly_do": ngoai_le or kieu2})
                 continue
             course, kieu2 = course2, GHEP_DOAN
         row = row_for_std(course, h["xe"], h["gv"]) if key[2] == "" else rows[key]

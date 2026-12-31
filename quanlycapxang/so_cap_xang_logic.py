@@ -19,6 +19,7 @@ from datetime import datetime
 import attach_files
 import dien_du_lieu_logic as dl
 import tong_hop_petrolimex as th
+import xe_rieng
 
 MUC_OK, MUC_TU_DIEN, MUC_THIEU, MUC_CANH_BAO, MUC_LOI = (
     dl.MUC_OK, dl.MUC_TU_DIEN, dl.MUC_THIEU, dl.MUC_CANH_BAO, dl.MUC_LOI)
@@ -38,6 +39,12 @@ def la_sh(khoa):
     """Khóa ghi "SH"/"sát hạch": xe sát hạch do bên khác quản lý - không có
     khóa, không kiểm tra, không đưa vào file tổng hợp."""
     return th._norm_lop(khoa) in ("SH", "SÁTHẠCH")
+
+
+def khoa_trong_duoc(bien_so, cands):
+    """Để trống Khóa là đúng: xe riêng, hoặc xe dạy nội bộ không thuộc khóa nào
+    vào ngày đó (tab NGOẠI LỆ)."""
+    return bool(xe_rieng.ten_cua(bien_so)) or (not cands and xe_rieng.la_noi_bo(bien_so))
 
 
 def as_datetime(d):
@@ -105,7 +112,7 @@ class PhieuIndex:
         for p in records:
             for so in tach_so_phieu(p.get("so_phieu")):
                 if so.isdigit():
-                    xe = attach_files.normalize_plate(p.get("xe", ""))
+                    xe = attach_files.normalize_plate(xe_rieng.xe_cua_phieu(p))
                     self.by_xe[xe].append((so, p))
 
     def find(self, xe, so):
