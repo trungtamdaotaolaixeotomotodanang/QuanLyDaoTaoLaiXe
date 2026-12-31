@@ -56,6 +56,8 @@ def ap_dung(groups, pc):
     muc = [{"loai": "xoa", "dong": d, "loi": "" if khoa_dong(d) in goc else "bên quản lý giáo viên cũng không còn dòng này"}
            for d in pc.get("xoa", [])]
     for k, s in sua.items():
+        if k not in goc and khoa_dong(s["moi"]) in goc:
+            continue  # bên quản lý giáo viên đã sửa giống vậy - xong, không cần báo
         muc.append({"loai": "sua", "dong": s["goc"], "moi": s["moi"],
                     "loi": "bên quản lý giáo viên không còn dòng gốc" if k not in goc
                     else "dòng mới trùng với phân công chính thức" if k in loi else ""})
