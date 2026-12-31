@@ -150,6 +150,7 @@ class CapXangModel:
         """Chỉ mục để kiểm tra 1 phiếu cấp xăng có khớp phân công hiện tại
         không (xem orphan_reason) - khớp theo đúng bộ 3 (giáo viên, mã khóa,
         xe) như tab CẤP XĂNG gộp phiếu vào từng dòng khóa/xe."""
+        self._ten_theo_khoa = None  # xem ten_chuan
         self._courses_by_code = {}
         self._courses_by_lop = {}
         self._teacher_norms = {attach_files.normalize_name(n) for n in self.all_teacher_names}
@@ -173,6 +174,28 @@ class CapXangModel:
                 self._khoa_xe_by_plate[(ma_khoa, attach_files.normalize_plate(g.get("xe", "")))] = g.get("xe", "")
                 if g.get("xe"):
                     self._known_plates.add(attach_files.normalize_plate(g["xe"]))
+
+    def ten_chuan(self, name):
+        """Tên GV gõ sai dấu ("Phan Đưc Nguyên Vũ") hoặc đảo chữ ("Trương Lê
+        Lai") -> tên đúng trong danh sách, CHỈ khi khớp đúng 1 người. Tên đúng sẵn,
+        khớp nhiều người, không khớp ai hay có ghi chú
+        trong ngoặc thì giữ nguyên."""
+        if not name or "(" in name or attach_files.normalize_name(name) in self._teacher_norms:
+            return name
+        import tong_hop_petrolimex as th
+
+        if self._ten_theo_khoa is None:
+            self._ten_theo_khoa = {}
+            for t in self.all_teachers():
+                k = th._name_key(t)
+                for khoa in {k, " ".join(sorted(k.split()))}:
+                    self._ten_theo_khoa.setdefault(khoa, set()).add(t)
+        k = th._name_key(name)
+        for khoa in (k, " ".join(sorted(k.split()))):
+            ds = self._ten_theo_khoa.get(khoa, ())
+            if ds:
+                return next(iter(ds)) if len(ds) == 1 else name
+        return name
 
     def is_known_teacher(self, name):
         return attach_files.normalize_name(name) in self._teacher_norms

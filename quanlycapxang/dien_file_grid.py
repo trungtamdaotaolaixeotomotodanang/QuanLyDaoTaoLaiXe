@@ -206,6 +206,15 @@ class DienFileGrid(QWidget):
         """lớp con: -> [(chữ, khóa sắp xếp|None, căn phải)] cho các cột trừ 2 cột cuối."""
         raise NotImplementedError
 
+    def _sua_ten_gv(self, r):
+        """Tên GV sai dấu/đảo chữ -> tự sửa thành tên chuẩn. -> [câu ghi chú]"""
+        cu = r["final"]["gv"]
+        moi = self.model.ten_chuan(cu)
+        if moi == cu:
+            return []
+        r["final"]["gv"] = r["auto"]["gv"] = moi
+        return [f"App sửa tên GV '{cu}' thành '{moi}'."]
+
     def _goi_y_dong(self, r, key):
         """lớp con: -> [(giá trị, nhãn[, True = nhiều khả năng, tô xanh])]."""
         return []

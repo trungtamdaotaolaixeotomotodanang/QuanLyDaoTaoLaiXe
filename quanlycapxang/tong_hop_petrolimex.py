@@ -394,7 +394,7 @@ def build(model, petro_rows, tu=None, den=None):
         if course is None:
             phieu_chua_ghep.append({**p, "ly_do": "Mã khóa không còn trong hệ thống"})
             continue
-        key, kieu = matcher.row_key(course, xe, _name_key(p.get("giao_vien", "")))
+        key, kieu = matcher.row_key(course, xe, _name_key(model.ten_chuan(p.get("giao_vien", ""))))
         if key is None:
             phieu_chua_ghep.append({**p, "ly_do": kieu})
             continue
@@ -419,6 +419,7 @@ def build(model, petro_rows, tu=None, den=None):
         if xe_rieng.ten_cua(h["bsx"]):
             chua_ghep.append({**h, "ly_do": ngoai_le})
             continue
+        h = {**h, "gv": model.ten_chuan(h["gv"])}
         gv_norm = _name_key(h["gv"])
         course, kieu = matcher.course_of_lop(h["khoa"], h["xe"], gv_norm)
         if course is None:

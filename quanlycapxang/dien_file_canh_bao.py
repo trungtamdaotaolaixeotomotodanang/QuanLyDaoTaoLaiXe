@@ -130,12 +130,18 @@ def cua_dong(bc, g, r):
         xe, ngay = h["bsx"], None if h["ngay_sai"] else h["ngay"]
     else:
         xe, ngay = f["xe"], so._to_date(f["ngay"])
+    ten_sua = bool(r["orig"]["gv"]) and r["auto"].get("gv") == f["gv"] and bc.model.ten_chuan(r["orig"]["gv"]) == f["gv"] != r["orig"]["gv"]
     auto = {ten for ten, k in (("gv", "gv"), ("khoa", k_khoa))
             if r["auto"].get(k) and r["auto"][k] == f[k] and f[k] != r["orig"][k]}
+    if ten_sua:
+        auto.discard("gv")
     out = cb.cua_dong_so(bc, f["gv"], f[k_khoa], xe, ngay, r["cands"], auto)
     for w in out:
         sua = {k_khoa if k == "khoa" else k: v for k, v in w["sua"].items()}
         w["sua"] = {k: v for k, v in sua.items() if k in f}  # ô gốc của hóa đơn thì không sửa
+    if ten_sua:
+        out.append(cb._cb(cb.LUU_Y, "App sửa tên GV", r["orig"]["gv"], f["gv"], "Tên chỉ sai dấu hoặc đảo chữ, khớp đúng 1 "
+                          "giáo viên trong danh sách. Bấm ghi/lưu thì file có tên chuẩn."))
     da = {"gv", k_khoa}
     if "h" in r and r["h"]["ngay_sai"]:
         out.append(cb._cb(cb.LOI, "Ngày sai", f"{r['h']['ngay']:%d/%m/%Y}", "", "Ô Ngày HĐ gõ thiếu nên Excel hiểu sai - sửa "

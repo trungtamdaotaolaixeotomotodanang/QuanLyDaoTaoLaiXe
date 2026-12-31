@@ -227,7 +227,7 @@ class NldacapGrid(DienFileGrid):
         return tuple(r["orig"].values())
 
     def _kiem_tra_dong(self, r):
-        f, muc, notes = r["final"], {}, []
+        f, muc, notes = r["final"], {}, self._sua_ten_gv(r)
         ngay = so._to_date(f["ngay"])
         r["cands"] = self._cands(ngay, f["xe"])
         chk = dl.check_row(self._matcher, lg.as_datetime(ngay), f["xe"], f["gv"], f["lop"], r["cands"])

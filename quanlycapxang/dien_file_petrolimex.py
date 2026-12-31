@@ -55,6 +55,7 @@ class PetrolimexGrid(DienFileGrid):
 
     def _kiem_tra_dong(self, r):
         h, f = r["h"], r["final"]
+        sua_ten = self._sua_ten_gv(r)
         chk = dl.check_row(self._matcher, lg.as_datetime(h["ngay"]), h["bsx"], f["gv"], f["khoa"], r["cands"])
         for k in ("gv", "khoa"):
             if chk[k + "_auto"]:
@@ -68,10 +69,10 @@ class PetrolimexGrid(DienFileGrid):
                 muc[k] = lg.MUC_THIEU
             elif k in chk["bad"]:
                 muc[k] = lg.MUC_LOI if chk["muc"] == lg.MUC_LOI else lg.MUC_CANH_BAO
-        r["chk_muc"], r["chk_dong"], r["chk_notes"] = muc, chk["muc"], chk["notes"]
+        r["chk_muc"], r["chk_dong"], r["chk_notes"] = muc, chk["muc"], [*sua_ten, *chk["notes"]]
         if h["ngay_sai"]:
             r["chk_dong"] = lg.MUC_LOI
-            r["chk_notes"] = [f"Ô Ngày HĐ ghi sai ({h['ngay']:%d/%m/%Y}) - sửa lại ngày trong Excel.", *chk["notes"]]
+            r["chk_notes"] = [f"Ô Ngày HĐ ghi sai ({h['ngay']:%d/%m/%Y}) - sửa lại ngày trong Excel.", *sua_ten, *chk["notes"]]
 
     def _kiem_tra_cheo(self):
         data = [{"xe": r["h"]["xe"], "ngay": r["h"]["ngay"], "ngay_sai": r["h"]["ngay_sai"], "dong": r["dong"],
