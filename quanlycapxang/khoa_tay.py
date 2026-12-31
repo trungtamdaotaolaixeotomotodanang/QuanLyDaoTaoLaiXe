@@ -10,6 +10,7 @@ import attach_files
 import cap_xang_store
 import dinh_muc_override_store
 import khoa_hoc_store
+import phan_cong
 import tong_hop_petrolimex as th
 
 MA_TAM = "TAM-"  # chưa biết mã khóa: dùng tạm "TAM-<lớp>"
@@ -67,12 +68,17 @@ def khac_nhau(cu, moi):
     return out
 
 
-def doi_ma(ma_cu, moi):
+def doi_ma(ma_cu, moi, giu=()):
     """Chuyển phiếu + định mức/điều chỉnh sửa tay từ mã `ma_cu` sang khóa `moi`.
-    Số HV sửa tay thì bỏ (lấy số chính thức). -> các phiếu đã chuyển."""
+    Số HV sửa tay thì bỏ (lấy số chính thức), trừ các dòng `giu` (dạy cả lớp)
+    được mang sang nguyên. -> các phiếu đã chuyển."""
     nhom = _theo_gv_xe(moi)
 
+    giu = {phan_cong.khoa_dong(g)[:2] for g in giu}
+
     def dich(muc, xe, gv, ca):
+        if phan_cong.khoa_dong({"giao_vien": gv, "xe": xe})[:2] in giu:
+            return xe, gv, ca
         if muc == "so_hoc_vien":
             return None
         cac_ca = nhom.get((attach_files.normalize_name(gv), attach_files.normalize_plate(xe)), {}).get("ca", [])
@@ -99,8 +105,15 @@ def ghi_de(model):
             con_lai.append(c)
             continue
         cu = model.voi_so_hv_sua_tay(c)
-        phieu = doi_ma(c["ma_khoa"], off)
-        co_gv = {k[0] for k in _theo_gv_xe(off)}
+        # Thầy thêm để dạy cả lớp không có trong phân công chính thức: mang sang.
+        ca_lop = [g for g in cu["groups"] if g.get("day_ca_lop")]
+        cu["groups"] = [g for g in cu["groups"] if not g.get("day_ca_lop")]
+        phieu = doi_ma(c["ma_khoa"], off, ca_lop)
+        co_gv = {k[0] for k in _theo_gv_xe(off)} | {phan_cong.khoa_dong(g)[0] for g in ca_lop}
+        if ca_lop:
+            them = data["phan_cong"].setdefault(off["ma_khoa"], {}).setdefault("them", [])
+            co = {phan_cong.khoa_dong(t) for t in them}
+            them += [g for g in ca_lop if phan_cong.khoa_dong(g) not in co]
         lech = {}
         for p in phieu:
             if attach_files.normalize_name(p.get("giao_vien", "")) not in co_gv:
@@ -110,7 +123,7 @@ def ghi_de(model):
             "ma_cu": c["ma_khoa"], "ma_moi": off["ma_khoa"], "lop": off.get("lop", ""),
             "luc": model.generated_at,
             "so_phieu": len(phieu), "so_lit": sum(p.get("so_luong") or 0 for p in phieu),
-            "khac": khac_nhau(cu, off),
+            "khac": khac_nhau(cu, off) + [f"Giữ {phan_cong.ten_dong(g)}: thêm tay, dạy cả lớp" for g in ca_lop],
             "phieu_lech": [f"{gv}: {len(ls)} phiếu, {sum(ls):g} lít" for gv, ls in sorted(lech.items())],
         })
     if moi_ghi:

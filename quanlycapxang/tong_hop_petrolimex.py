@@ -29,6 +29,7 @@ import attach_files
 import cap_xang_store
 import data_repo
 import dinh_muc_override_store
+import phan_cong
 
 PETRO_SUBDIR = "Cấp Xăng"
 PETRO_SHEET = "PETROLIMEX"
@@ -365,7 +366,7 @@ def build(model, petro_rows, tu=None, den=None):
         if key not in rows:
             row = new_row(course, xe, gv_text)
             row.update(hang=HANG_SO_TU_DONG, so_tu_dong=True, gv_tu_dien=bool(gv_text))
-            hv = sum(g.get("so_hoc_vien", 0) or 0 for g in course.get("groups", []))
+            hv = phan_cong.so_hv_lop(course.get("groups", []))
             dm, _ = model.lookup_dinh_muc(xe, "")
             row["so_hoc_vien"] = hv
             if dm is not None:

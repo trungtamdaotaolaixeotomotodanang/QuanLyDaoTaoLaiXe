@@ -29,6 +29,7 @@ import cap_xang_store
 import dinh_muc_override_store
 import khoa_hoc_store
 import khoa_tay
+import phan_cong
 
 _COT = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)"]
 _GV, _XE, _CA, _HV, _DM = range(5)
@@ -46,14 +47,43 @@ def _so(text):
     return float(text.strip().replace(",", "."))
 
 
+def combo_go_tim(muc, text=""):
+    """Combobox gõ để tìm (chứa chữ đang gõ), nhận cả giá trị mới."""
+    cb = QComboBox()
+    cb.setEditable(True)
+    cb.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+    cb.addItems(muc)
+    cb.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+    cb.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+    cb.lineEdit().setPlaceholderText("Gõ hoặc chọn...")
+    cb.setCurrentIndex(cb.findText(text) if text else -1)
+    cb.setEditText(text)
+    return cb
+
+
+def xe_moi_nhat_cua_gv(model):
+    """{tên GV chuẩn hóa: xe của khóa mới nhất} - để điền sẵn."""
+    return {attach_files.normalize_name(a["giao_vien"]): a["xe"] for a in sorted(
+        model.all_assignments(), key=lambda a: QDate.fromString(a["tu_ngay"], "dd/MM/yyyy").toJulianDay())}
+
+
+def hoi(parent, title, text):
+    nut = QMessageBox.StandardButton
+    return QMessageBox.question(parent, title, text, nut.Yes | nut.No, nut.No) == nut.Yes
+
+
+def nguoi_la(model, groups):
+    """Giáo viên/biển số app chưa từng có (có thể gõ nhầm)."""
+    return ([g["giao_vien"] for g in groups if not model.is_known_teacher(g["giao_vien"])]
+            + [f"xe {g['xe']}" for g in groups if not model.is_known_plate(g["xe"])])
+
+
 class KhoaTayDialog(QDialog):
     def __init__(self, model, course=None, parent=None):
         super().__init__(parent)
         self.model, self.cu = model, course
         self.ma_khoa = None  # mã khóa vừa lưu
-        self._xe_cua_gv = {}  # GV -> xe của khóa mới nhất, để điền sẵn
-        for a in sorted(model.all_assignments(), key=lambda a: QDate.fromString(a["tu_ngay"], "dd/MM/yyyy").toJulianDay()):
-            self._xe_cua_gv[attach_files.normalize_name(a["giao_vien"])] = a["xe"]
+        self._xe_cua_gv = xe_moi_nhat_cua_gv(model)
         self._ds_gv = model.all_teachers()
         self._ds_xe = sorted({a["xe"] for a in model.all_assignments() if a["xe"]})
 
@@ -62,7 +92,7 @@ class KhoaTayDialog(QDialog):
         root = QVBoxLayout(self)
         hd = QLabel("Dùng khi cần cấp xăng mà app quản lý giáo viên chưa có khóa này. Khi bên đó thêm khóa (trùng "
                     "<b>lớp</b> hoặc <b>mã khóa</b>), app tự lấy thông tin chính thức ghi đè lên, phiếu đã cấp được "
-                    "giữ nguyên và chuyển sang khóa chính thức. Nhớ gõ đúng tên lớp.")
+                    "giữ nguyên và chuyển sang khóa chính thức. Nhớ gõ đúng tên lớp. Giáo viên dạy cả lớp thì gõ <b>cả lớp</b> ở ô Số HV.")
         hd.setWordWrap(True)
         root.addWidget(hd)
 
@@ -127,26 +157,14 @@ class KhoaTayDialog(QDialog):
             self._them_dong()
 
     # ---------------- bảng giáo viên/xe ----------------
-    def _combo(self, muc, text):
-        cb = QComboBox()
-        cb.setEditable(True)
-        cb.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        cb.addItems(muc)
-        cb.completer().setFilterMode(Qt.MatchFlag.MatchContains)
-        cb.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
-        cb.lineEdit().setPlaceholderText("Gõ hoặc chọn...")
-        cb.setCurrentIndex(cb.findText(text) if text else -1)
-        cb.setEditText(text)
-        return cb
-
     def _them_dong(self, g=None, focus=False):
         r = self.tbl.rowCount()
         self.tbl.insertRow(r)
         g = g or {}
-        gv, xe = self._combo(self._ds_gv, g.get("giao_vien", "")), self._combo(self._ds_xe, g.get("xe", ""))
-        ca = self._combo(["", "Ca 1", "Ca 2"], g.get("ca", ""))
+        gv, xe = combo_go_tim(self._ds_gv, g.get("giao_vien", "")), combo_go_tim(self._ds_xe, g.get("xe", ""))
+        ca = combo_go_tim(["", "Ca 1", "Ca 2"], g.get("ca", ""))
         ca.lineEdit().setPlaceholderText("")
-        hv, dm = QLineEdit(str(g["so_hoc_vien"]) if g else ""), QLineEdit()
+        hv, dm = QLineEdit(("Cả lớp" if g.get("day_ca_lop") else str(g["so_hoc_vien"])) if g else ""), QLineEdit()
         if g:
             gia_tri, goc, ov = self.model.group_dinh_muc(self.cu, g)
             dm.setText(f"{gia_tri:g}" if ov and ov.get("dinh_muc") is not None else "")
@@ -196,8 +214,9 @@ class KhoaTayDialog(QDialog):
             gv = next((t for t in self._ds_gv if attach_files.normalize_name(t) == attach_files.normalize_name(gv)), gv)
             xe = next((x for x in self._ds_xe if attach_files.normalize_plate(x) == attach_files.normalize_plate(xe)),
                       attach_files.normalize_plate(xe))
-            if not hv.isdigit():
-                raise ValueError(f"{nhan}: Số HV phải là số nguyên (tổng định mức = định mức x số HV).")
+            ca_lop = "".join(attach_files.normalize_name(hv).split()) in ("CẢLỚP", "CALOP")
+            if not ca_lop and not hv.isdigit():
+                raise ValueError(f"{nhan}: Số HV phải là số nguyên (tổng định mức = định mức x số HV), hoặc gõ \"cả lớp\".")
             try:
                 so_dm = _so(dm) if dm else None
                 if so_dm is not None and so_dm < 0:
@@ -208,16 +227,21 @@ class KhoaTayDialog(QDialog):
             if k in co:
                 raise ValueError(f"{nhan}: {gv} - {xe} {ca} bị nhập 2 lần.")
             co.add(k)
-            out.append(({"giao_vien": gv, "xe": xe, "ca": ca, "so_hoc_vien": int(hv)}, so_dm,
+            g = {"giao_vien": gv, "xe": xe, "ca": ca, "so_hoc_vien": 0 if ca_lop else int(hv)}
+            if ca_lop:
+                g["day_ca_lop"] = True
+            out.append((g, so_dm,
                         dm != (w[_DM].property("cu") or ""), w[_GV].property("goc")))
         if not out:
             raise ValueError("Nhập ít nhất 1 giáo viên và xe.")
+        for g, *_ in out:
+            if g.get("day_ca_lop"):
+                g["so_hoc_vien"] = phan_cong.so_hv_lop([d[0] for d in out])
         return out
 
     # ---------------- lưu ----------------
     def _hoi(self, title, text):
-        nut = QMessageBox.StandardButton
-        return QMessageBox.question(self, title, text, nut.Yes | nut.No, nut.No) == nut.Yes
+        return hoi(self, title, text)
 
     def _luu(self):
         lop = "".join(self.txt_lop.text().split()).upper()
@@ -280,8 +304,7 @@ class KhoaTayDialog(QDialog):
         self.accept()
 
     def _nhac_nguoi_la(self, dong):
-        la = [g["giao_vien"] for g, *_ in dong if not self.model.is_known_teacher(g["giao_vien"])]
-        la += [f"xe {g['xe']}" for g, *_ in dong if not self.model.is_known_plate(g["xe"])]
+        la = nguoi_la(self.model, [d[0] for d in dong])
         return not la or self._hoi("Tên/biển số mới", "Chưa có trong danh sách của app:\n\n- " + "\n- ".join(la)
                                    + "\n\nBạn gõ đúng rồi chứ?")
 

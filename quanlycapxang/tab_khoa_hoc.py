@@ -4,6 +4,7 @@ quản lý giáo viên có khóa đó thì bản chính thức ghi đè (khoa_ta
 Bảng chi tiết khóa: bấm đúp ô "Số HV" hoặc "Định mức (lít/HV)" để SỬA TAY
 riêng cho (khóa, xe, giáo viên, ca) đó (dinh_muc_override_store) - để trống
 là quay về số gốc. Mọi tab khác tính theo số đã sửa.
+Dòng giáo viên/xe thêm, sửa, xóa được (phan_cong.py) - vd thầy dạy cả lớp.
 Cột "Điều chỉnh": bấm đúp gõ +/- số lít rồi lý do (vd "+5 dư của khóa
 trước") - số lít đó cộng/trừ vào "Tổng định mức" (mọi tab)."""
 import re
@@ -36,10 +37,12 @@ import attach_files
 import dinh_muc_override_store
 import khoa_hoc_store
 import khoa_tay
+import phan_cong
 from excel_filter import SORT_ROLE as _SORT_ROLE
 from excel_filter import SortItem as _SortItem
 from excel_filter import TableFilter, num_sort_key
-from khoa_tay_dialog import KhoaTayDialog, ThongBaoGhiDe
+from khoa_tay_dialog import KhoaTayDialog, ThongBaoGhiDe, hoi
+from phan_cong_dialog import DongPhanCongDialog, KhoiPhucDialog, phieu_bo_roi
 
 LIST_COLUMNS = ["Mã khóa", "Lớp", "Từ ngày", "Đến ngày", "Trạng thái", "Số xe", "Số HV", "Nguồn"]
 GROUP_COLUMNS = ["Giáo viên", "Biển số xe", "Ca", "Số HV", "Định mức (lít/HV)",
@@ -239,7 +242,24 @@ class KhoaHocTab(QWidget):
         row_info.addWidget(self.lbl_tong, 2)
         v.addLayout(row_info)
 
+        row = QHBoxLayout()
+        self.btn_them_dong = QPushButton("+ Thêm giáo viên/xe...")
+        self.btn_them_dong.setToolTip("Thêm giáo viên + xe vào khóa này, vd thầy dạy cả lớp.")
+        self.btn_them_dong.clicked.connect(lambda: self._mo_dong(None))
+        self.btn_sua_dong = QPushButton("Sửa dòng...")
+        self.btn_sua_dong.clicked.connect(lambda: self._mo_dong(self._dong_dang_chon()))
+        self.btn_xoa_dong = QPushButton("Xóa dòng")
+        self.btn_xoa_dong.clicked.connect(self._xoa_dong)
+        self.btn_khoi_phuc = QPushButton("")
+        self.btn_khoi_phuc.setToolTip("Xem các dòng của app quản lý giáo viên đã bị sửa/xóa ở đây, trả lại như gốc.")
+        self.btn_khoi_phuc.clicked.connect(self._khoi_phuc_dong)
+        for b in (self.btn_them_dong, self.btn_sua_dong, self.btn_xoa_dong, self.btn_khoi_phuc):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+
         self.tbl_groups = _ro_table(GROUP_COLUMNS)
+        self.tbl_groups.itemSelectionChanged.connect(self._ve_nut_dong)
         self.tbl_groups.setMinimumHeight(150)
         self.tbl_groups.setSortingEnabled(True)
         header = self.tbl_groups.horizontalHeader()
@@ -292,7 +312,7 @@ class KhoaHocTab(QWidget):
         for r, c in enumerate(courses):
             groups = c.get("groups", [])
             so_xe = len({g.get("xe") for g in groups})
-            so_hv = sum(g.get("so_hoc_vien", 0) or 0 for g in groups)
+            so_hv = phan_cong.so_hv_lop(groups)
             values = [
                 (c["ma_khoa"], c["ma_khoa"].lower()),
                 (c.get("lop", ""), (c.get("lop") or "").lower()),
@@ -396,7 +416,76 @@ class KhoaHocTab(QWidget):
     def _xem_da_ghi_de(self):
         ThongBaoGhiDe(khoa_hoc_store.load()["da_ghi_de"][::-1], lich_su=True, parent=self).exec()
 
+    # ---------------- thêm/sửa/xóa dòng giáo viên + xe ----------------
+    def _dong_dang_chon(self):
+        rows = {i.row() for i in self.tbl_groups.selectedIndexes()}
+        head = self.tbl_groups.item(rows.pop(), 0) if rows else None
+        ref = head.data(Qt.UserRole) if head else None
+        course = self._course_by_code(ref[0]) if ref else None
+        return course["groups"][ref[1]] if course else None
+
+    def _ve_nut_dong(self):
+        course = self._course_by_code(self._selected_ma_khoa())
+        co = course is not None and self._dong_dang_chon() is not None
+        self.btn_them_dong.setEnabled(course is not None)
+        self.btn_sua_dong.setEnabled(co)
+        self.btn_xoa_dong.setEnabled(co)
+        n = len(course.get("phan_cong_muc", [])) if course else 0
+        self.btn_khoi_phuc.setText(f"Dòng gốc đã sửa/xóa ({n})...")
+        self.btn_khoi_phuc.setVisible(n > 0)
+
+    def _mo_dong(self, g):
+        course = self._course_by_code(self._selected_ma_khoa())
+        if course is None:
+            return
+        dlg = DongPhanCongDialog(self.model, course, g, self)
+        if dlg.exec() == DongPhanCongDialog.DialogCode.Accepted:
+            self._dong_da_doi(dlg.moi)
+
+    def _xoa_dong(self):
+        course, g = self._course_by_code(self._selected_ma_khoa()), self._dong_dang_chon()
+        if course is None or g is None:
+            return
+        if course.get("them_tay") and len(course["groups"]) == 1:
+            QMessageBox.warning(self, "Chưa xóa được", "Khóa thêm tay phải còn ít nhất 1 giáo viên. Muốn bỏ cả khóa thì "
+                                "bấm \"Xóa khóa thêm tay\".")
+            return
+        text = f"Xóa {phan_cong.ten_dong(g)} khỏi khóa {course.get('lop') or course['ma_khoa']}?"
+        if not (g.get("them_dong") or course.get("them_tay")):
+            text += ("\n\nChỉ bỏ trong app cấp xăng, app quản lý giáo viên không đổi. Lấy lại được bằng nút "
+                     "\"Dòng gốc đã sửa/xóa\".")
+        if self.model.group_dinh_muc(course, g)[2] or g.get("so_hoc_vien_sua_tay") or g.get("dieu_chinh_lit"):
+            text += "\n\nSố đã sửa tay (số HV, định mức, điều chỉnh) của dòng này cũng bị bỏ."
+        phieu = phieu_bo_roi(course, g)
+        if phieu:
+            text += (f"\n\nLƯU Ý: đã cấp {len(phieu)} phiếu ({sum(p.get('so_luong') or 0 for p in phieu):g} lít) cho giáo "
+                     "viên này trong khóa. Các phiếu đó vẫn còn nhưng sẽ không khớp phân công nữa.")
+        if hoi(self, "Xóa dòng", text):
+            phan_cong.xoa(course, g)
+            self._dong_da_doi()
+
+    def _khoi_phuc_dong(self):
+        course = self._course_by_code(self._selected_ma_khoa())
+        if course and KhoiPhucDialog(course, self).exec() == KhoiPhucDialog.DialogCode.Accepted:
+            self._dong_da_doi()
+
+    def _dong_da_doi(self, chon=None):
+        self.model.reload()
+        self.khoa_tay_da_doi.emit()  # main.py vẽ lại mọi tab (cả tab này) + đẩy lên GitHub
+        if chon is None:
+            return
+        for r in range(self.tbl_groups.rowCount()):
+            ma, i = self.tbl_groups.item(r, 0).data(Qt.UserRole)
+            if phan_cong.khoa_dong(self._course_by_code(ma)["groups"][i]) == phan_cong.khoa_dong(chon):
+                self.tbl_groups.selectRow(r)
+                self.tbl_groups.scrollToItem(self.tbl_groups.item(r, 0))
+                return
+
     def _show_course(self, course):
+        self._do_bang_nhom(course)
+        self._ve_nut_dong()
+
+    def _do_bang_nhom(self, course):
         self.tbl_groups.setSortingEnabled(False)
         self.tbl_groups.setRowCount(0)
         if course is None:
@@ -413,7 +502,7 @@ class KhoaHocTab(QWidget):
             ("Khóa THÊM TAY, chờ app quản lý giáo viên. " if course.get("them_tay") else "") + f"Từ {course.get('tu_ngay', '?')} đến {course.get('den_ngay', '?')} - "
             f"{self.model.status_of(course)}. Bấm đúp ô Số HV hoặc Định mức để sửa riêng cho "
             "khóa này (để trống = về số gốc); bấm đúp ô Điều chỉnh để cộng/trừ lít vào tổng "
-            "định mức (vd \"+5 dư của khóa trước\"); ô tô vàng là số đã sửa tay."
+            "định mức (vd \"+5 dư của khóa trước\"); ô tô vàng là số đã sửa tay, tô xanh là dòng thêm tay."
         )
         tong_hv = 0
         tong_lit = 0.0
@@ -429,14 +518,14 @@ class KhoaHocTab(QWidget):
             dc_lit = g.get("dieu_chinh_lit") or 0.0
             dc_ghi_chu = g.get("dieu_chinh_ghi_chu", "")
             tong = tong_chua_dc + dc_lit if tong_chua_dc is not None else None
-            tong_hv += hv
+            tong_hv += 0 if g.get("day_ca_lop") else hv
             if tong is not None:
                 tong_lit += tong
             else:
                 thieu = True
             values = [
                 (g.get("giao_vien", ""), None), (g.get("xe", ""), None), (g.get("ca", ""), None),
-                (str(hv), float(hv)), (_fmt_so(dm), num_sort_key(dm)),
+                (f"{hv} (cả lớp)" if g.get("day_ca_lop") else str(hv), float(hv)), (_fmt_so(dm), num_sort_key(dm)),
                 (_dc_hien_thi(dc_lit, dc_ghi_chu), dc_lit),
                 (_fmt_so(tong), num_sort_key(tong)),
             ]
@@ -446,6 +535,16 @@ class KhoaHocTab(QWidget):
                     item.setData(_SORT_ROLE, key)
                 if col == 0:
                     item.setData(Qt.UserRole, (course["ma_khoa"], r))
+                if col in (_COL_GV, _COL_XE, _COL_CA):
+                    goc = g.get("goc_phan_cong")
+                    if g.get("them_dong"):
+                        item.setBackground(_MAU_THEM_TAY)
+                        item.setToolTip("Dòng thêm tay trong app cấp xăng. Bấm đúp để sửa.")
+                    elif goc and goc[phan_cong.COT[col]] != text:
+                        item.setBackground(_MAU_SUA_TAY)
+                        item.setToolTip(f"Đã sửa tay - gốc: {goc[phan_cong.COT[col]] or '(trống)'}")
+                    else:
+                        item.setToolTip("Bấm đúp để sửa dòng này")
                 if col == _COL_HV and g.get("so_hoc_vien_sua_tay"):
                     item.setBackground(_MAU_SUA_TAY)
                     item.setToolTip(f"Đã sửa tay - số gốc: {g.get('so_hoc_vien_goc', 0)} HV")
@@ -468,6 +567,8 @@ class KhoaHocTab(QWidget):
                         goc += f" ({dc_ghi_chu})" if dc_ghi_chu else ""
                         goc += f" = {_fmt_so(tong)} lít"
                     item.setToolTip(goc)
+                elif col == _COL_HV and g.get("day_ca_lop"):
+                    item.setToolTip("Dạy cả lớp: tự lấy tổng số HV của khóa, không cộng thêm vào tổng. Bấm đúp để sửa.")
                 elif col in (_COL_HV, _COL_DM):
                     item.setToolTip("Bấm đúp để sửa riêng cho khóa này")
                 self.tbl_groups.setItem(r, col, item)
@@ -485,6 +586,9 @@ class KhoaHocTab(QWidget):
             item = self.tbl_groups.item(row, col)
             if item is not None:
                 self.tbl_groups.editItem(item)
+            return
+        if col in (_COL_GV, _COL_XE, _COL_CA):
+            QTimer.singleShot(0, lambda: self._mo_dong(self._dong_dang_chon()))
             return
         if col not in (_COL_HV, _COL_DM):
             return
@@ -539,10 +643,12 @@ class KhoaHocTab(QWidget):
 
     def _sua_so_hv(self, course, g, ai):
         goc = g.get("so_hoc_vien_goc", g.get("so_hoc_vien", 0))
+        nguon = ("tổng số HV của khóa" if g.get("day_ca_lop") else "lúc thêm dòng" if g.get("them_dong")
+                 else "lúc thêm khóa" if course.get("them_tay") else "từ app quản lý giáo viên")
         text, ok = self._ask_number(
             "Sửa số học viên",
             f"Số học viên tính xăng của {ai}.\n"
-            f"Số gốc ({'lúc thêm khóa' if course.get('them_tay') else 'từ app quản lý giáo viên'}): {goc} HV.\n\n"
+            f"Số gốc ({nguon}): {goc} HV.\n\n"
             "Nhập số mới (để trống = dùng lại số gốc):",
             str(g.get("so_hoc_vien", 0)),
         )

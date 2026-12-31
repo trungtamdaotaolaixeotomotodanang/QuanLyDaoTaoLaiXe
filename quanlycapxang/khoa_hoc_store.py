@@ -3,6 +3,8 @@
   docs/cap_xang_data.json (ma_khoa, lop, tu_ngay, den_ngay, groups).
 - "da_ghi_de": nhật ký các khóa đã được khóa chính thức ghi đè (khoa_tay.py) -
   để báo người dùng ở mọi máy, và đổi mã cho phiếu máy khác gửi về trễ.
+- "phan_cong": dòng giáo viên/xe thêm, sửa, xóa của các khóa từ app quản lý
+  giáo viên (phan_cong.py).
 
 KHÔNG ghi vào docs/cap_xang_data.json: file đó bị app quản lý giáo viên ghi đè
 mỗi lần xuất. Có trong git_sync.FILES_TO_PUSH để máy khác cũng thấy."""
@@ -19,6 +21,7 @@ def load():
     data = json.loads(STORE_FILE.read_text(encoding="utf-8")) if STORE_FILE.exists() else {}
     data.setdefault("courses", [])
     data.setdefault("da_ghi_de", [])
+    data.setdefault("phan_cong", {})
     return data
 
 

@@ -14,6 +14,7 @@ from collections import defaultdict
 import attach_files
 import cap_xang_store
 import dinh_muc_override_store
+import phan_cong
 import fuel_norm
 import so_cap_xang as so
 import so_cap_xang_logic as lg
@@ -356,6 +357,12 @@ def _cua_danh_sach(model, bc, items):
             items.append((nguon, _cb(LOI, "Khóa sai/thiếu ngày", lop, f"{c.get('tu_ngay') or '?'} - {c.get('den_ngay') or '?'}",
                                      "App không đoán được GV/khóa theo ngày cho khóa này. Sửa ở app quản lý giáo viên."),
                           None, lop, 0))
+        for m in c.get("phan_cong_muc", []):
+            if m["loi"] and m["loai"] != "xoa":
+                items.append((nguon, _cb(CANH_BAO, "Dòng thêm/sửa tay không còn áp dụng",
+                                         phan_cong.ten_dong(m.get("moi") or m["dong"]), m["loi"][0].upper() + m["loi"][1:],
+                                         "Dòng này không được tính định mức. Xem ở tab KHÓA HỌC, nút \"Dòng gốc đã "
+                                         "sửa/xóa\", rồi thêm lại nếu còn cần."), None, lop, 0))
         for g in c.get("groups", []):
             gv, xe = g.get("giao_vien", ""), g.get("xe", "")
             if not gv or not xe:

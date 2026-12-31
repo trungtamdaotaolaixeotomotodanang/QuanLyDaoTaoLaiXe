@@ -14,6 +14,7 @@ import dinh_muc_override_store
 import fuel_norm
 import khoa_hoc_store
 import khoa_tay
+import phan_cong
 
 
 def _parse_date(text):
@@ -131,6 +132,12 @@ class CapXangModel:
             {**c, "them_tay": True} for c in khoa_hoc_store.load()["courses"]
             if khoa_tay.khoa_trung(c, self.courses) is None
         ]
+        # Dòng giáo viên/xe thêm, sửa, xóa ở bảng chi tiết tab KHÓA HỌC.
+        da_sua = khoa_hoc_store.load()["phan_cong"]
+        for c in self.courses:
+            pc = da_sua.get(c.get("ma_khoa", ""))
+            if pc and not c.get("them_tay"):
+                c["groups"], c["phan_cong_muc"] = phan_cong.ap_dung(c.get("groups", []), pc)
         self.apply_so_hoc_vien_overrides()
         self.all_teacher_names = set(raw.get("teachers", []))
 
@@ -454,8 +461,12 @@ class CapXangModel:
         so_hv = store["so_hoc_vien"]
         dieu_chinh = store["dieu_chinh"]
         for c in self.courses:
-            for g in c.get("groups", []):
-                goc = g.setdefault("so_hoc_vien_goc", g.get("so_hoc_vien", 0) or 0)
+            # Dòng dạy cả lớp tính sau cùng: số gốc = tổng HV các dòng thường.
+            for g in sorted(c.get("groups", []), key=lambda g: bool(g.get("day_ca_lop"))):
+                if g.get("day_ca_lop"):
+                    goc = g["so_hoc_vien_goc"] = phan_cong.so_hv_lop(c["groups"])
+                else:
+                    goc = g.setdefault("so_hoc_vien_goc", g.get("so_hoc_vien", 0) or 0)
                 ov = dinh_muc_override_store.find_so_hoc_vien(
                     so_hv, c.get("ma_khoa", ""), g.get("xe", ""), g.get("giao_vien", ""), g.get("ca", "")
                 ) if so_hv else None
