@@ -247,6 +247,10 @@ class DienFileGrid(QWidget):
         self.btn_ghi.clicked.connect(self.ghi)
         row.addWidget(self.btn_ghi)
         self._nut_rieng(row)
+        self.btn_xoa_loc = QPushButton("Xóa lọc")
+        self.btn_xoa_loc.setToolTip("Bỏ mọi lọc ở tiêu đề cột và chữ trong ô tìm - hiện lại tất cả dòng.")
+        self.btn_xoa_loc.clicked.connect(self.xoa_loc)
+        row.addWidget(self.btn_xoa_loc)
         self.txt_tim = QLineEdit()
         self.txt_tim.setPlaceholderText("Tìm biển số, giáo viên, khóa, số phiếu...")
         self.txt_tim.setClearButtonEnabled(True)
@@ -455,6 +459,12 @@ class DienFileGrid(QWidget):
         if can:
             return can in th._name_key(self._chu_de_tim(t))
         return True
+
+    def xoa_loc(self):
+        self._chi_dong = None
+        self.btn_bo_chi.setVisible(False)
+        self.txt_tim.clear()
+        self.filter.clear_all()
 
     def chi_hien(self, rows, ten=""):
         """Từ tab CẢNH BÁO: chỉ hiện các dòng này (None = hiện lại tất cả)."""
