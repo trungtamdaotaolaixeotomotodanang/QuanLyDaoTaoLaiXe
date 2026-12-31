@@ -49,7 +49,7 @@ _TOI_DA_SO_DONG = 40  # số dòng cần sửa liệt kê ra; nhiều hơn thì 
 _CHU_THICH = (
     "Dòng <span style='background:#fde3e3'>đỏ</span> = cần sửa, ô <span style='background:#f19999'>đỏ đậm</span> là ô "
     "phải sửa; <span style='background:#fff3b0'>vàng</span> = xem lại, đúng rồi thì để nguyên; "
-    "<span style='background:#dbeafe'>xanh</span> = app tự điền; <span style='background:#fff1dc'>cam</span> = chưa điền. "
+    "<span style='background:#dbeafe'>xanh</span> = app sửa lại tên GV gõ sai dấu/đảo chữ; <span style='background:#fff1dc'>cam</span> = chưa điền. "
     "Bấm vào dòng, lý do hiện ở dưới bảng. Gõ thẳng vào ô, <b>Enter</b> xuống dòng dưới, <b>Ctrl+V</b> dán cả vùng từ "
     "Excel, <b>Ctrl+D</b> chép ô trên cùng xuống các ô đang chọn, <b>Ctrl+Z</b> hoàn tác, <b>F4</b> tới ô trống kế tiếp.")
 
@@ -57,6 +57,7 @@ _CHU_THICH = (
 class BangKeGrid(PetrolimexGrid):
     HANG_NUT_SAT_BANG = True
     TEN_LOI = "cần sửa"
+    TU_DIEN = False  # người dùng tự điền GV/Khóa, app chỉ gợi ý + kiểm tra
     _dang_dien = False  # file mới tải, phần lớn chưa điền: ô trống chưa coi là cần sửa
 
     def __init__(self, model, parent=None):

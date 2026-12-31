@@ -22,6 +22,9 @@ class PetrolimexGrid(DienFileGrid):
     BAM_LA_MO = ("gv", "khoa")
     EDIT = {9: "gv", 10: "khoa", 11: "so_phieu"}
     _phieu_index = lg.PhieuIndex([])  # chưa có file thì rỗng
+    # False: ô GV/Khóa trống thì để trống cho người dùng tự điền (chỉ gợi ý khi
+    # bấm vào ô), không tự đoán theo biển số + ngày HĐ.
+    TU_DIEN = True
 
     def _nut_rieng(self, row):
         b = QPushButton("Thêm hóa đơn mới từ file bảng kê...")
@@ -57,6 +60,16 @@ class PetrolimexGrid(DienFileGrid):
         h, f = r["h"], r["final"]
         sua_ten = self._sua_ten_gv(r)
         chk = dl.check_row(self._matcher, lg.as_datetime(h["ngay"]), h["bsx"], f["gv"], f["khoa"], r["cands"])
+        if not self.TU_DIEN:
+            doan = [k for k in ("gv", "khoa") if chk[k + "_auto"]]
+            for k in doan:
+                chk[k], chk[k + "_auto"] = f[k], False
+            if doan:
+                chk["notes"] = [n for n in chk["notes"] if not n.startswith("App tự điền")]
+                if chk["muc"] == lg.MUC_TU_DIEN:
+                    chk["muc"] = lg.MUC_OK
+                ten = {"gv": "GV", "khoa": "Khóa"}
+                chk["notes"].append(f"Chưa điền {', '.join(ten[k] for k in doan)} - bấm vào ô để chọn trong gợi ý.")
         for k in ("gv", "khoa"):
             if chk[k + "_auto"]:
                 r["auto"][k] = chk[k]
