@@ -8,7 +8,10 @@
   thêm khóa cũ.
 
 Số liệu ghép phiếu/hóa đơn vào khóa/xe dùng CHUNG logic với tab TỔNG HỢP
-PETROLIMEX (tong_hop_petrolimex.build) nên hai tab luôn khớp nhau."""
+PETROLIMEX (tong_hop_petrolimex.build) nên hai tab luôn khớp nhau.
+
+Xe riêng (xe_rieng.py) nằm đầu danh sách: chỉ có lịch sử đổ tại cây, không có
+khóa/định mức."""
 from datetime import date
 
 from PySide6.QtCore import Qt
@@ -30,11 +33,13 @@ from PySide6.QtWidgets import (
 import attach_files
 import timeline_views
 import tong_hop_petrolimex as th
+import xe_rieng
 
 SO_KHOA_MOI_LAN = 3
 
 _ROLE_NAME = Qt.ItemDataRole.UserRole
 _ROLE_FOLD = Qt.ItemDataRole.UserRole + 1
+_RIENG = "xe riêng: "  # đầu khóa của dòng xe riêng, để không lẫn với tên giáo viên
 
 
 def _so(v):
@@ -68,6 +73,7 @@ class QuaTrinhCapXangTab(QWidget):
         super().__init__(parent)
         self.model = model
         self._rows = []          # kết quả th.build()["rows"]
+        self._rieng = {}         # tên -> hóa đơn của xe riêng
         self._file_loi = ""
         self._teacher = None
         self._units = []         # [(ma_khoa, [rows])] của giáo viên đang chọn
@@ -156,6 +162,11 @@ class QuaTrinhCapXangTab(QWidget):
         except Exception as e:  # file đang mở dở/hỏng - vẫn hiện phần phiếu
             self._file_loi = str(e)
         self._rows = th.build(self.model, hoa_don)["rows"]
+        self._rieng = {ten: [] for ten in xe_rieng.cac_ten()}
+        for h in hoa_don:
+            ten = xe_rieng.ten_cua(h["bsx"])
+            if ten:
+                self._rieng[ten].append(h)
         if self._file_loi:
             self.lbl_nguon.setText(f"<span style='color:#b3261e'>Không đọc được file PETROLIMEX: {self._file_loi}</span>"
                                    " - chỉ hiện phiếu cấp xăng.")
@@ -175,6 +186,11 @@ class QuaTrinhCapXangTab(QWidget):
         current = self._teacher
         self.lst_gv.blockSignals(True)
         self.lst_gv.clear()
+        for ten in self._rieng:
+            it = QListWidgetItem(f"{ten}  (xe riêng)")
+            it.setData(_ROLE_NAME, _RIENG + ten)
+            it.setData(_ROLE_FOLD, th._name_key(ten))
+            self.lst_gv.addItem(it)
         for name in sorted(names, key=attach_files.given_name_sort_key):
             it = QListWidgetItem(f"{name}  ({len(names[name])} khóa)")
             it.setData(_ROLE_NAME, name)
@@ -215,6 +231,9 @@ class QuaTrinhCapXangTab(QWidget):
             self.lbl_gv.setText("Chọn 1 giáo viên ở bên trái.")
             self.btn_them.setVisible(False)
             return
+        if self._teacher.startswith(_RIENG):
+            self._render_rieng(self._teacher[len(_RIENG):])
+            return
         units = _khoa_units(self._rows, self._teacher)
         courses = {c["ma_khoa"]: c for c in self.model.courses}
 
@@ -228,6 +247,28 @@ class QuaTrinhCapXangTab(QWidget):
         self.lbl_gv.setText(f"{self._teacher} - {len(self._units)} khóa - đã cấp {_so(cap)} lít, "
                             f"đổ tại cây {_so(do)} lít")
         self._hien_them()
+        self.scroll.verticalScrollBar().setValue(0)
+
+    def _render_rieng(self, ten):
+        hd = self._rieng.get(ten, [])
+        self._units = []
+        self.btn_them.setVisible(False)
+        lit, tien = sum(h["so_luong"] for h in hd), sum(h["tong_tien"] for h in hd)
+        self.lbl_gv.setText(f"{ten} (xe riêng) - đổ tại cây {_so(lit)} lít")
+        box = QGroupBox("Không thuộc khóa nào")
+        v = QVBoxLayout(box)
+        xe = ", ".join(dict.fromkeys(h["bsx"] for h in hd))
+        lbl = QLabel((f"<b>Xe {xe}</b> &nbsp;|&nbsp; " if xe else "")
+                     + f"Đổ tại cây <b>{_so(lit)}</b> lít ({len(hd)} HĐ, {_tien(tien) or 0} đ)")
+        lbl.setWordWrap(True)
+        v.addWidget(lbl)
+        v.addWidget(timeline_views.TrucNgang([{
+            "loai": "do", "ngay": h["ngay"], "ngay_sai": h.get("ngay_sai", False),
+            "so": h["so_hd"] + (f" (phiếu {h['so_phieu']})" if h.get("so_phieu") else ""),
+            "xe": h["bsx"], "gv": h["gv"], "mat_hang": h["mat_hang"], "lit": h["so_luong"],
+            "tien": h["tong_tien"], "ghi_chu": "",
+        } for h in hd], None, None, None))
+        self.content_layout.insertWidget(0, box)
         self.scroll.verticalScrollBar().setValue(0)
 
     def _hien_them(self):

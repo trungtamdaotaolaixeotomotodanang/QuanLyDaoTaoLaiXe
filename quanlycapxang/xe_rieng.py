@@ -26,6 +26,10 @@ def ten_cua(bien_so):
     return _XE.get(_bam(xe), "") if xe else ""
 
 
+def cac_ten():
+    return list(dict.fromkeys(_XE.values()))
+
+
 def dung_ten(gv, ten):
     """"A Thanh" / "ANH THANH" là một."""
     def chuan(t):
