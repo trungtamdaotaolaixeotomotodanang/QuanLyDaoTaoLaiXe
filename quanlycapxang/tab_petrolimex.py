@@ -9,13 +9,19 @@ số phiếu đã dùng ở đó thì cảnh báo, GV/khóa xe đó từng ghi t
 
 Xe của bên sát hạch: người dùng chọn/gõ "SH" ở ô Khóa trên bảng (lg.la_sh). Bên khác quản
 lý nên không bắt điền GV/Số phiếu và không đưa vào file tổng hợp. App chỉ GỢI Ý
-xe nào có thể là SH, không tự đánh dấu (có xe vừa dạy vừa sát hạch)."""
+xe nào có thể là SH, không tự đánh dấu (có xe vừa dạy vừa sát hạch).
+
+Để khách sửa thẳng trên app: mức LOI ở tab này = "cần sửa" (thiếu ô, sai khóa/GV,
+số phiếu trùng...) - tô đỏ cả dòng, đếm và liệt kê số dòng ngay trên bảng. Chỗ
+có thể vẫn đúng (ngoài thời gian khóa, trùng phiếu với file tổng hợp...) chỉ tô vàng."""
 import html
+import re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -38,10 +44,20 @@ from dien_file_petrolimex import PetrolimexGrid
 
 _KEY_FILE, _KEY_SHEET = "petrolimex_file", "petrolimex_sheet"
 _KEY_AN = "petrolimex_an_nhom"
+_DO_DONG, _DO_O = QBrush(QColor("#fde3e3")), QBrush(QColor("#f19999"))
+_TOI_DA_SO_DONG = 40  # số dòng cần sửa liệt kê ra; nhiều hơn thì "..."
+_CHU_THICH = (
+    "Dòng <span style='background:#fde3e3'>đỏ</span> = cần sửa, ô <span style='background:#f19999'>đỏ đậm</span> là ô "
+    "phải sửa; <span style='background:#fff3b0'>vàng</span> = xem lại, đúng rồi thì để nguyên; "
+    "<span style='background:#dbeafe'>xanh</span> = app tự điền; <span style='background:#fff1dc'>cam</span> = chưa điền. "
+    "Bấm vào dòng, lý do hiện ở dưới bảng. Gõ thẳng vào ô, <b>Enter</b> xuống dòng dưới, <b>Ctrl+V</b> dán cả vùng từ "
+    "Excel, <b>Ctrl+D</b> chép ô trên cùng xuống các ô đang chọn, <b>Ctrl+Z</b> hoàn tác, <b>F4</b> tới ô trống kế tiếp.")
 
 
 class BangKeGrid(PetrolimexGrid):
     HANG_NUT_SAT_BANG = True
+    TEN_LOI = "cần sửa"
+    _dang_dien = False  # file mới tải, phần lớn chưa điền: ô trống chưa coi là cần sửa
 
     def __init__(self, model, parent=None):
         super().__init__(model, parent)
@@ -49,6 +65,7 @@ class BangKeGrid(PetrolimexGrid):
         self._ngoai, self._lich_su = [], {}
         self.btn_ghi.setText("Lưu ra file kết quả")
         self.txt_tim.setPlaceholderText("Tìm theo Số HĐ...")
+        self.lbl_huong_dan.setText(_CHU_THICH)
 
     def dat_bang_ke(self, goc, path, sheet, dong_tieu_de):
         if (goc, sheet) != (self.goc, self.sheet):
@@ -59,6 +76,101 @@ class BangKeGrid(PetrolimexGrid):
 
     def _nut_rieng(self, row):
         pass
+
+    # ---------------- dòng cần sửa ----------------
+    def _khung_tren(self, layout):
+        row = QHBoxLayout()
+        self.lbl_sua = QLabel("")
+        self.lbl_sua.setWordWrap(True)
+        self.lbl_sua.setToolTip("Bấm vào số dòng để tới dòng đó (số dòng như trong Excel).")
+        self.lbl_sua.linkActivated.connect(lambda so_dong: self.toi_dong(int(so_dong)))
+        row.addWidget(self.lbl_sua, 1)
+        self.btn_sua = QPushButton("Chỉ hiện dòng cần sửa")
+        self.btn_sua.clicked.connect(lambda: self.chi_hien(self.dong_can_sua(), "cần sửa"))
+        row.addWidget(self.btn_sua, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(row)
+
+    def dong_can_sua(self):
+        return [r for r in self._rows if r["row_muc"] == lg.MUC_LOI]
+
+    def toi_dong(self, so_dong):
+        for lan in range(2):
+            for t in range(self.tbl.rowCount()):
+                r = self._dong(t)
+                if r["dong"] == so_dong and not self.tbl.isRowHidden(t):
+                    cot = next((c for c, k in self.EDIT.items() if r["muc"][k] == lg.MUC_LOI), min(self.EDIT))
+                    self.tbl.setCurrentCell(t, cot)
+                    self.tbl.scrollToItem(self.tbl.item(t, cot), self.tbl.ScrollHint.PositionAtCenter)
+                    self.tbl.setFocus()
+                    return
+            if not lan:
+                self.xoa_loc()  # dòng đang bị lọc ẩn
+
+    def _gop_muc(self, rows):
+        super()._gop_muc(rows)
+        trong_file = defaultdict(list)  # (xe, khóa, số phiếu) -> [(dòng, ngày)]
+        gv_day = set()                  # (xe, GV) có hóa đơn đào tạo trong file
+        for r in rows:
+            f, h = r["final"], r["h"]
+            if not lg.la_sh(f["khoa"]):
+                gv_day.add((h["xe"], th._name_key(f["gv"])))
+                for so_p in set(lg.tach_so_phieu(f["so_phieu"])):
+                    trong_file[(h["xe"], th._norm_lop(f["khoa"]), so_p)].append((r["dong"], h["ngay"]))
+        for r in rows:
+            f, h, muc = r["final"], r["h"], r["muc"]
+            sua, them = set(), []
+            if lg.la_sh(f["khoa"]):
+                if f["gv"] and h["bsx"].upper() != "CAN/PHUY" and (h["xe"], th._name_key(f["gv"])) in gv_day:
+                    sua.add("khoa")
+                    them.append(f"Các hóa đơn khác của xe này do {f['gv']} dạy, riêng dòng này ghi SH - sửa lại khóa; "
+                                "nếu đúng là sát hạch thì xóa ô GV.")
+            else:
+                sua |= r.get("chk_sua", set())
+                if h["bsx"].upper() == "CAN/PHUY" and not re.search(r"\d{4}", f["khoa"]):
+                    sua.discard("khoa")  # đổ can cho lớp không có mã khóa (vd "Học A1+A")
+                if not self._dang_dien:
+                    sua |= {k for k, m in muc.items() if m == lg.MUC_THIEU}
+                phieu = lg.tach_so_phieu(f["so_phieu"])
+                lap = sorted({p for p in phieu if phieu.count(p) > 1})
+                if lap:
+                    them.append(f"Số phiếu {', '.join(lap)} ghi 2 lần trong cùng ô.")
+                # Cùng ngày thì có thể 1 phiếu đổ làm 2 hóa đơn - chỉ cần xem lại.
+                if lap or any(not p.isdigit() for p in phieu) or any(
+                        d != r["dong"] and ngay != h["ngay"]
+                        for p in phieu for d, ngay in trong_file[(h["xe"], th._norm_lop(f["khoa"]), p)]):
+                    sua.add("so_phieu")
+            for k, m in muc.items():
+                muc[k] = lg.MUC_LOI if k in sua else lg.MUC_CANH_BAO if m == lg.MUC_LOI else m
+            if h["ngay_sai"] or sua:
+                r["row_muc"] = lg.MUC_LOI
+            elif r["row_muc"] == lg.MUC_LOI:
+                r["row_muc"] = lg.MUC_CANH_BAO
+            r["note"] = " ".join([r["note"], *them]).strip()
+
+    def _to_mau(self, t, r):
+        super()._to_mau(t, r)
+        do = r["row_muc"] == lg.MUC_LOI
+        for c in range(self.tbl.columnCount()):
+            it, key = self.tbl.item(t, c), self.EDIT.get(c)
+            if key is None:
+                it.setBackground(_DO_O if do and c == 1 and r["h"]["ngay_sai"] else _DO_DONG if do else QBrush())
+                it.setToolTip(r["note"] if do else "")
+            elif r["muc"][key] == lg.MUC_LOI:
+                it.setBackground(_DO_O)
+            elif do and r["muc"][key] == lg.MUC_OK:
+                it.setBackground(_DO_DONG)
+
+    def _tom_tat(self):
+        ds = sorted(r["dong"] for r in self.dong_can_sua())
+        if ds:
+            so_dong = ", ".join(f"<a href='{d}' style='color:#b3261e'>{d}</a>" for d in ds[:_TOI_DA_SO_DONG])
+            self.lbl_sua.setText(f"<span style='color:#b3261e'><b>Còn {len(ds)} dòng cần sửa</b> - dòng số: {so_dong}"
+                                 + (", ..." if len(ds) > _TOI_DA_SO_DONG else "") + "</span>")
+        else:
+            self.lbl_sua.setText("<b style='color:#1b7a3d'>Không còn dòng nào cần sửa.</b>"
+                                 if self._rows and not self._dang_dien else "")
+        self.btn_sua.setVisible(bool(ds))
+        super()._tom_tat()
 
     def _chu_de_tim(self, t):
         return self._dong(t)["h"]["so_hd"]
@@ -72,7 +184,7 @@ class BangKeGrid(PetrolimexGrid):
         f["khoa"] = lg.KHOA_SH
         if r["auto"].get("gv") and r["auto"]["gv"] == f["gv"]:
             f["gv"] = r["auto"]["gv"] = ""  # GV app đoán theo phân công đào tạo
-        r["chk_muc"], r["chk_dong"] = {}, lg.MUC_OK
+        r["chk_muc"], r["chk_dong"], r["chk_sua"] = {}, lg.MUC_OK, set()
         r["chk_notes"] = ["Xe sát hạch (SH) - bên khác quản lý, không đưa vào file tổng hợp."]
 
     def _kiem_tra_cheo(self):
@@ -95,6 +207,12 @@ class BangKeGrid(PetrolimexGrid):
 
     def _file_dung(self):
         return bk.file_dang_dung(self.goc)
+
+    def _doc_file(self, path):
+        rows = super()._doc_file(path)
+        dao_tao = [r for r in rows if not lg.la_sh(r["orig"]["khoa"])]
+        self._dang_dien = sum(not r["orig"]["so_phieu"] for r in dao_tao) * 2 > len(dao_tao)
+        return rows
 
     def _doc_hoa_don(self, path):
         hd = th.load_petrolimex(path, self.sheet, self.dong_tieu_de)

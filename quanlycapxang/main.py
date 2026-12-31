@@ -238,8 +238,9 @@ class MainWindow(QMainWindow):
         self.lbl_file_so.setToolTip(f"{path}\nĐổi file ở tab ĐIỀN FILE." if path else "")
 
     def _ve_tab_petrolimex(self):
-        n = self.tab_petrolimex.so_dong_chua_ghi()
-        self.tabs.setTabText(self.tabs.indexOf(self.tab_petrolimex), f"PETROLIMEX ({n} chưa lưu)" if n else "PETROLIMEX")
+        sua, n = len(self.tab_petrolimex.grid.dong_can_sua()), self.tab_petrolimex.so_dong_chua_ghi()
+        ghi = ", ".join(x for x in (f"{sua} cần sửa" if sua else "", f"{n} chưa lưu" if n else "") if x)
+        self.tabs.setTabText(self.tabs.indexOf(self.tab_petrolimex), f"PETROLIMEX ({ghi})" if ghi else "PETROLIMEX")
 
     def _on_bang_ke_da_ghi(self):
         if so_cap_xang.trong_kho_du_lieu(self.tab_petrolimex.grid.goc):

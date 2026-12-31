@@ -182,15 +182,18 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
       gv, khoa: giá trị cuối (giữ nguyên nếu người dùng đã nhập)
       gv_auto, khoa_auto: True nếu app vừa tự điền ô đó
       bad: tập ô bị lỗi/cảnh báo ("gv"/"khoa")
+      sua: ô trong `bad` chắc chắn phải sửa (không chỉ cần xem lại)
       muc: MUC_* nặng nhất của dòng; notes: list câu giải thích."""
     import tong_hop_petrolimex as th
 
     gv_in, khoa_in = _text(gv_value), _text(khoa_value)
     res = {"gv": gv_in, "khoa": khoa_in, "gv_auto": False, "khoa_auto": False,
-           "bad": set(), "muc": MUC_OK, "notes": []}
+           "bad": set(), "sua": set(), "muc": MUC_OK, "notes": []}
     rank = {MUC_OK: 0, MUC_TU_DIEN: 1, MUC_THIEU: 2, MUC_CANH_BAO: 3, MUC_LOI: 4}
 
-    def flag(muc, note, cell=None):
+    def flag(muc, note, cell=None, sua=False):
+        if cell and (sua or muc == MUC_LOI):
+            res["sua"].add(cell)
         if rank[muc] > rank[res["muc"]]:
             res["muc"] = muc
         res["notes"].append(note)
@@ -209,7 +212,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
             res["gv"], res["gv_auto"] = ten_rieng, True
             flag(MUC_TU_DIEN, f"Xe riêng của {ten_rieng} - không thuộc giáo viên/khóa nào.")
         elif not xe_rieng.dung_ten(gv_in, ten_rieng):
-            flag(MUC_CANH_BAO, f"Đây là xe riêng của {ten_rieng}, không phải xe của '{gv_in}'.", "gv")
+            flag(MUC_CANH_BAO, f"Đây là xe riêng của {ten_rieng}, không phải xe của '{gv_in}'.", "gv", True)
         return res
 
     xe = attach_files.normalize_plate(_text(xe_value))
@@ -225,7 +228,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
         if gv_in:
             cands = [c for c in candidates if th._name_key(c["giao_vien"]) == gvn]
             if candidates and not cands:
-                flag(MUC_CANH_BAO, f"GV '{gv_in}' không dạy xe {_text(xe_value)} vào ngày này.{goi_y()}", "gv")
+                flag(MUC_CANH_BAO, f"GV '{gv_in}' không dạy xe {_text(xe_value)} vào ngày này.{goi_y()}", "gv", True)
         khoas = {c["khoa_lop"] for c in cands}
         if len(khoas) == 1:
             res["khoa"], res["khoa_auto"] = next(iter(khoas)), True
@@ -266,7 +269,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
         return res
     lop = course.get("lop", "")
     if kieu == th.GHEP_DOAN:
-        flag(MUC_CANH_BAO, f"Khóa ghi '{khoa_in}' - đúng ra là {lop}? (sửa lại cho đúng mã lớp)", "khoa")
+        flag(MUC_CANH_BAO, f"Khóa ghi '{khoa_in}' - đúng ra là {lop}? (sửa lại cho đúng mã lớp)", "khoa", True)
 
     key, kieu2 = matcher.row_key(course, xe, gvn) if gv_in else (None, None)
     if not gv_in:
@@ -283,7 +286,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
         key2, course2 = matcher.sibling_row_key(course, xe, gvn)
         if key2 is not None:
             flag(MUC_CANH_BAO, f"Xe/GV thuộc khóa '{course2.get('lop', '')}', sổ ghi '{khoa_in}' "
-                 f"- sửa lại thành {course2.get('lop', '')}.", "khoa")
+                 f"- sửa lại thành {course2.get('lop', '')}.", "khoa", True)
             course = course2
         elif noi_bo:
             res["notes"].append(f"Xe dạy nội bộ - không có trong phân công khóa {lop}, không tính vào định mức.")
@@ -292,7 +295,7 @@ def check_row(matcher, ngay_value, xe_value, gv_value, khoa_value, candidates):
     elif kieu2 == th.GHEP_DOAN:
         gv_pc = key[2]
         if th._name_key(gv_pc) != gvn:
-            flag(MUC_CANH_BAO, f"Tên GV '{gv_in}' khác phân công: xe này của '{gv_pc}'.", "gv")
+            flag(MUC_CANH_BAO, f"Tên GV '{gv_in}' khác phân công: xe này của '{gv_pc}'.", "gv", True)
         else:
             flag(MUC_CANH_BAO, f"Xe {_text(xe_value)} không phải xe phân công của '{gv_in}' "
                  f"(xe phân công: {key[1]}) - xe thay thế?", "gv")

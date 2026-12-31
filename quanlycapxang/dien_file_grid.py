@@ -172,6 +172,7 @@ class DienFileGrid(QWidget):
     da_sua = Signal()    # số dòng chưa ghi thay đổi
 
     TIEU_DE = ""
+    TEN_LOI = "sai"      # tên gọi dòng mức LOI trong dòng tổng kết
     COLUMNS = []
     EDIT = {}            # {cột: khóa}
     BAM_LA_MO = ()       # khóa các cột bấm 1 lần là hiện danh sách gợi ý
@@ -613,7 +614,7 @@ class DienFileGrid(QWidget):
             for c in cots:
                 if k == 0 and hr >= 0 and c <= hc:
                     continue
-                if not d["final"][self.EDIT[c]] and d["muc"][self.EDIT[c]] == lg.MUC_THIEU:
+                if not d["final"][self.EDIT[c]] and d["muc"][self.EDIT[c]] in (lg.MUC_THIEU, lg.MUC_LOI):
                     t.setCurrentCell(r, c)
                     t.setFocus()
                     return
@@ -632,7 +633,7 @@ class DienFileGrid(QWidget):
             dem[r["row_muc"]] += 1
         parts = [f"{len(self._rows)} dòng: {dem[lg.MUC_OK]} đúng"]
         for m, ten in ((lg.MUC_TU_DIEN, "có ô app vừa điền"), (lg.MUC_THIEU, "còn thiếu"),
-                       (lg.MUC_CANH_BAO, "cần xem lại"), (lg.MUC_LOI, "sai")):
+                       (lg.MUC_CANH_BAO, "cần xem lại"), (lg.MUC_LOI, self.TEN_LOI)):
             if dem[m]:
                 parts.append(f"{dem[m]} {ten}")
         txt = ", ".join(parts) + "." + self._tom_tat_them()
@@ -677,7 +678,7 @@ class DienFileGrid(QWidget):
             return
         sai = sum(1 for r in doi if r["row_muc"] == lg.MUC_LOI)
         if not self.hoi("Ghi vào file", f"Ghi {len(doi)} dòng thay đổi vào sheet {self.TIEU_DE}?"
-                        + (f"\n⚠ Trong đó {sai} dòng còn ô SAI (đỏ)." if sai else "")
+                        + (f"\n⚠ Trong đó {sai} dòng còn ô {self.TEN_LOI.upper()} (đỏ)." if sai else "")
                         + self.cau_ghi_vao()):
             return
         try:

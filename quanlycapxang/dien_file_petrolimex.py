@@ -69,6 +69,7 @@ class PetrolimexGrid(DienFileGrid):
                 muc[k] = lg.MUC_THIEU
             elif k in chk["bad"]:
                 muc[k] = lg.MUC_LOI if chk["muc"] == lg.MUC_LOI else lg.MUC_CANH_BAO
+        r["chk_sua"] = chk["sua"]
         r["chk_muc"], r["chk_dong"], r["chk_notes"] = muc, chk["muc"], [*sua_ten, *chk["notes"]]
         if h["ngay_sai"]:
             r["chk_dong"] = lg.MUC_LOI
