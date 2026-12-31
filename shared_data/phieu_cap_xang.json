@@ -3824,6 +3824,21 @@
       "so_phieu_count": 7,
       "ghi_chu": "",
       "phan_loai_so": "20 lít"
+    },
+    {
+      "id": "9a327463656c4e7aa637129512bed6b8",
+      "giao_vien": "Nguyễn Văn Cường",
+      "ma_khoa": "48002K262052",
+      "lop": "C1K0926",
+      "xe": "43B25295",
+      "ngay_cap": "31/12/2026",
+      "so_phieu": "",
+      "mat_hang": "Dầu 0.05S",
+      "so_luong": 60.0,
+      "so_luong_text": "2X30",
+      "so_phieu_count": 2,
+      "ghi_chu": "",
+      "phan_loai_so": "30 lít"
     }
   ]
 }
