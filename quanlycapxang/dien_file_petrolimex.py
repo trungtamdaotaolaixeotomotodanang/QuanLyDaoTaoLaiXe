@@ -17,7 +17,7 @@ _MUC_FILE = {lg.MUC_TU_DIEN: "tu_dien", lg.MUC_THIEU: "thieu", lg.MUC_CANH_BAO: 
 class PetrolimexGrid(DienFileGrid):
     TIEU_DE = so.SHEET_HOA_DON
     COLUMNS = ["Dòng", "Ngày HĐ", "Số HĐ", "Hàng hóa", "Giá", "Số lượng", "Tổng tiền", "Mã tra cứu", "BSX",
-               "GV quản lý", "Khóa", "Số phiếu", "Tình trạng", "Ghi chú (app)"]
+               "GV quản lý", "Khóa", "Số phiếu"]
     BAM_LA_MO = ("gv", "khoa")
     EDIT = {9: "gv", 10: "khoa", 11: "so_phieu"}
     _phieu_index = lg.PhieuIndex([])  # chưa có file thì rỗng

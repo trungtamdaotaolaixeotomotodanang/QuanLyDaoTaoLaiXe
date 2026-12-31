@@ -36,6 +36,7 @@ import tong_hop_petrolimex as th
 from dien_file_petrolimex import PetrolimexGrid
 
 _KEY_FILE, _KEY_SHEET = "petrolimex_file", "petrolimex_sheet"
+_KEY_AN = "petrolimex_an_nhom"
 
 
 class BangKeGrid(PetrolimexGrid):
@@ -168,11 +169,27 @@ class PetrolimexTab(QWidget):
         self._da_nap = False
         root = QVBoxLayout(self)
         box = QGroupBox("File bảng kê hóa đơn Petrolimex")
-        lf = QVBoxLayout(box)
+        # Nhóm ẩn/hiện được: tên file, hàng nút, chú thích màu, dòng tổng kết. Ẩn
+        # thì còn 1 dòng tên file + nút Hiện; có lỗi file thì luôn hiện (_ve_nhom).
+        ngoai = QVBoxLayout(box)
+        dau = QHBoxLayout()
+        self.lbl_gon = QLabel("")
+        self.lbl_gon.setWordWrap(True)
+        dau.addWidget(self.lbl_gon, 1)
+        self.btn_an = QPushButton("")
+        self.btn_an.clicked.connect(self._doi_an_nhom)
+        dau.addWidget(self.btn_an, 0, Qt.AlignmentFlag.AlignTop)
+        ngoai.addLayout(dau)
+        self.nhom = QWidget()
+        self.nhom.setObjectName("nhomPetrolimex")
+        self.nhom.setStyleSheet("#nhomPetrolimex { background: transparent; }")
+        ngoai.addWidget(self.nhom)
+        lf = QVBoxLayout(self.nhom)
+        lf.setContentsMargins(0, 0, 0, 0)
         self.lbl_file = QLabel("")
         self.lbl_file.setWordWrap(True)
         self.lbl_file.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        lf.addWidget(self.lbl_file)
+        dau.insertWidget(0, self.lbl_file, 1)
         row = QHBoxLayout()
         b_chon = QPushButton("Chọn file...")
         b_chon.clicked.connect(self._chon_file)
@@ -198,6 +215,10 @@ class PetrolimexTab(QWidget):
         lf.addLayout(row)
         root.addWidget(box)
         self.grid = BangKeGrid(model)
+        for lbl in (self.grid.lbl_huong_dan, self.grid.lbl_tom_tat):
+            self.grid.layout().removeWidget(lbl)
+            lf.addWidget(lbl)
+        self._ve_nhom()
         self.grid.da_ghi.connect(self._on_da_ghi)
         self.grid.da_sua.connect(self.da_sua)
         root.addWidget(self.grid, 1)
@@ -206,6 +227,21 @@ class PetrolimexTab(QWidget):
         if not self._da_nap:
             self._nap()
         super().showEvent(event)
+
+    # ---------------- ẩn/hiện nhóm phía trên ----------------
+    def _doi_an_nhom(self):
+        so._settings().setValue(_KEY_AN, int(not self.nhom.isHidden()))
+        self._ve_nhom()
+
+    def _ve_nhom(self):
+        an = str(so._settings().value(_KEY_AN, 0)) == "1" and not self._loi
+        self.nhom.setHidden(an)
+        self.lbl_file.setHidden(an)
+        self.lbl_gon.setHidden(not an)
+        self.btn_an.setText("Hiện ▼" if an else "Ẩn ▲")
+        self.btn_an.setEnabled(not self._loi)
+        self.btn_an.setToolTip("Hiện lại thông tin file, các nút và chú thích." if an
+                               else "Ẩn thông tin file, các nút và chú thích để bảng rộng hơn (app tự nhớ).")
 
     # ---------------- file / sheet ----------------
     def _goc(self):
@@ -241,8 +277,9 @@ class PetrolimexTab(QWidget):
 
     def _ve_ten_file(self):
         goc = self._goc()
-        txt = ""
+        txt = gon = ""
         if goc:
+            gon = f"<b>{html.escape(goc.name)}</b> - sheet {html.escape(self.cb_sheet.currentText())}"
             dien = so.dich_ghi(goc)
             txt = f"File gốc (app không sửa): <b>{html.escape(goc.name)}</b><br>File kết quả: <b>{html.escape(dien.name)}</b>"
             if dien.is_file():
@@ -250,12 +287,15 @@ class PetrolimexTab(QWidget):
                 if goc.is_file() and goc != dien and goc.stat().st_mtime > dien.stat().st_mtime:
                     txt += ("<br><span style='color:#8a6100'>File gốc mới hơn file kết quả - phần mới trong file gốc "
                             "CHƯA có trong file kết quả.</span>")
+                    gon += " - <span style='color:#8a6100'>file gốc mới hơn file kết quả, bấm Hiện để xem</span>"
             else:
                 txt += " (chưa có - app tạo khi bạn lưu lần đầu)"
             txt += f"<br>{html.escape(str(goc.parent))}"
         if self._loi:
             txt += ("<br>" if txt else "") + f"<span style='color:#b3261e'>{html.escape(self._loi)}</span>"
         self.lbl_file.setText(txt)
+        self.lbl_gon.setText(gon)
+        self._ve_nhom()
         self.btn_dua.setEnabled(not self._loi)
 
     def _chon_file(self):

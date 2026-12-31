@@ -37,7 +37,7 @@ _KHOA = so.PHIEU_COLUMNS
 class NldacapGrid(DienFileGrid):
     TIEU_DE = so.SHEET_PHIEU
     COLUMNS = ["Dòng", "Số phiếu", "Ngày cấp", "Biển số", "GV quản lý", "Khóa học", "Mặt hàng", "Số lượng",
-               "Column1", "Ghi chú", "Phân loại sổ", "Tình trạng", "Ghi chú (app)"]
+               "Column1", "Ghi chú", "Phân loại sổ"]
     EDIT = {i + 1: k for i, k in enumerate(_KHOA)}
     _cac_xe = frozenset()  # chưa có file thì rỗng
 

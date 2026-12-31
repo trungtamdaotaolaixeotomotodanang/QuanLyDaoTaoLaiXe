@@ -42,7 +42,7 @@ _MAU_CHU = {lg.MUC_LOI: QColor("#b3261e"), lg.MUC_CANH_BAO: QColor("#8a6100"),
 CHU_THICH_MAU = (
     "Ô <span style='background:#dbeafe'>xanh</span> = app tự điền, <span style='background:#fff1dc'>cam</span> = còn "
     "thiếu, <span style='background:#fff3b0'>vàng</span> = cần xem lại, <span style='background:#f8d0d0'>đỏ</span> = "
-    "sai (lý do ở cột Ghi chú). Gõ thẳng vào ô, <b>Enter</b> xuống dòng dưới, <b>Ctrl+V</b> dán cả vùng từ Excel, "
+    "sai (bấm vào ô, lý do hiện ở dưới bảng). Gõ thẳng vào ô, <b>Enter</b> xuống dòng dưới, <b>Ctrl+V</b> dán cả vùng từ Excel, "
     "<b>Ctrl+D</b> chép ô trên cùng xuống các ô đang chọn, <b>Ctrl+Z</b> hoàn tác, <b>F4</b> tới ô trống kế tiếp.")
 
 
@@ -172,7 +172,7 @@ class DienFileGrid(QWidget):
     da_sua = Signal()    # số dòng chưa ghi thay đổi
 
     TIEU_DE = ""
-    COLUMNS = []         # gồm cả 2 cột cuối "Tình trạng", "Ghi chú (app)"
+    COLUMNS = []
     EDIT = {}            # {cột: khóa}
     BAM_LA_MO = ()       # khóa các cột bấm 1 lần là hiện danh sách gợi ý
 
@@ -257,9 +257,9 @@ class DienFileGrid(QWidget):
         self.btn_bo_chi.clicked.connect(lambda: self.chi_hien(None))
         self.btn_bo_chi.setVisible(False)
         root.addWidget(self.btn_bo_chi)
-        hd = QLabel(CHU_THICH_MAU)
-        hd.setWordWrap(True)
-        root.addWidget(hd)
+        self.lbl_huong_dan = QLabel(CHU_THICH_MAU)
+        self.lbl_huong_dan.setWordWrap(True)
+        root.addWidget(self.lbl_huong_dan)
         self.lbl_tom_tat = QLabel("")
         self.lbl_tom_tat.setWordWrap(True)
         self.lbl_tom_tat.setStyleSheet("font-weight: 700;")
@@ -268,7 +268,6 @@ class DienFileGrid(QWidget):
             root.addLayout(row)
 
         n = len(self.COLUMNS)
-        self._c_tt, self._c_note = n - 2, n - 1
         self.tbl = _Bang(self, n)
         self.tbl.setHorizontalHeaderLabels(self.COLUMNS)
         self.filter = TableFilter(self.tbl)
@@ -282,7 +281,7 @@ class DienFileGrid(QWidget):
         self.tbl.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         hdr = self.tbl.horizontalHeader()
         hdr.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(self._c_note, QHeaderView.ResizeMode.Stretch)
+        hdr.setStretchLastSection(True)
         self.tbl.setEditTriggers(QTableWidget.EditTrigger.DoubleClicked | QTableWidget.EditTrigger.EditKeyPressed
                                  | QTableWidget.EditTrigger.AnyKeyPressed)
         delegate = _GoiYDelegate(self)
@@ -291,7 +290,7 @@ class DienFileGrid(QWidget):
         self.tbl.clicked.connect(self._bam_o)
         root.addWidget(self.tbl, 1)
         add_expand_button(self.tbl, f"Sheet {self.TIEU_DE}")
-        # Cột Ghi chú thường hẹp - hiện đủ lý do của dòng đang đứng ở đây.
+        # Lý do tô màu của dòng đang đứng (rê chuột vào ô cũng thấy).
         self.lbl_dong = QLabel("")
         self.lbl_dong.setWordWrap(True)
         root.addWidget(self.lbl_dong)
@@ -404,7 +403,7 @@ class DienFileGrid(QWidget):
         self.filter.apply()
 
     def _do_dong(self, t, src, r):
-        for c, (text, key, phai) in enumerate([*self._o_hien(r), ("", None, False), ("", None, False)]):
+        for c, (text, key, phai) in enumerate(self._o_hien(r)):
             it = SortItem(text)
             flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled
             if c in self.EDIT:
@@ -429,14 +428,6 @@ class DienFileGrid(QWidget):
             f.setStrikeOut(bool(r.get("xoa")))
             it.setFont(f)
             it.setToolTip(r["note"])
-        muc = r["row_muc"]
-        tt, nt = self.tbl.item(t, self._c_tt), self.tbl.item(t, self._c_note)
-        tt.setText("Sẽ xóa" if r.get("xoa") else lg.TEN_MUC[muc])
-        tt.setData(SORT_ROLE, lg.RANK[muc])
-        tt.setForeground(_MAU_CHU[muc])
-        nt.setText(r["note"])
-        nt.setToolTip(r["note"])
-        nt.setForeground(_MAU_CHU[muc])
 
     def _ve_ghi_chu_dong(self):
         r = self._dong(self.tbl.currentRow())
@@ -452,7 +443,7 @@ class DienFileGrid(QWidget):
 
     def _chu_de_tim(self, t):
         """Chữ của dòng mà ô tìm dò vào (lớp con có thể thu hẹp)."""
-        return " ".join(self.tbl.item(t, c).text() for c in range(self._c_tt))
+        return " ".join(self.tbl.item(t, c).text() for c in range(self.tbl.columnCount()))
 
     def _hien_dong(self, t):
         r = self._dong(t)
